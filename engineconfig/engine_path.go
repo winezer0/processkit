@@ -13,6 +13,7 @@ import (
 type PathEntry struct {
 	Name     string `yaml:"name"`
 	Path     string `yaml:"path"`
+	Type     string `yaml:"type,omitempty"`
 	Required bool   `yaml:"required"`
 }
 
@@ -63,7 +64,16 @@ func (entries *PathEntries) UnmarshalYAMLField(node *yaml.Node, field string) er
 	parsed := make(PathEntries, 0, len(node.Content))
 	seenNames := make(map[string]int, len(node.Content))
 	for index, item := range node.Content {
-		entry, err := parsePathEntry(item)
+		var entry PathEntry
+		var err error
+		if item.Kind == yaml.ScalarNode && item.Tag == "!!str" {
+			entry = PathEntry{Path: strings.TrimSpace(item.Value), Required: true}
+			if entry.Path == "" {
+				err = &EngineFieldError{Field: "path", Err: fmt.Errorf("path is required and must not be empty")}
+			}
+		} else {
+			entry, err = parsePathEntry(item)
+		}
 		if err != nil {
 			var fieldError *EngineFieldError
 			if errors.As(err, &fieldError) {
@@ -114,6 +124,11 @@ func parsePathEntry(node *yaml.Node) (PathEntry, error) {
 				return PathEntry{}, &EngineFieldError{Field: "path", Err: fmt.Errorf("must be a string")}
 			}
 			entry.Path = strings.TrimSpace(value.Value)
+		case "type":
+			if value.Kind != yaml.ScalarNode || value.Tag != "!!str" {
+				return PathEntry{}, &EngineFieldError{Field: "type", Err: fmt.Errorf("must be a string")}
+			}
+			entry.Type = strings.TrimSpace(value.Value)
 		case "required":
 			if value.Kind != yaml.ScalarNode || value.Tag != "!!bool" {
 				return PathEntry{}, &EngineFieldError{Field: "required", Err: fmt.Errorf("must be a boolean")}
@@ -144,11 +159,20 @@ func NormalizePathEntries(entries PathEntries, legacyPath string) PathEntries {
 	for _, entry := range entries {
 		entry.Name = strings.TrimSpace(entry.Name)
 		entry.Path = strings.TrimSpace(entry.Path)
+		entry.Type = NormalizePathEntryType(entry.Type)
 		if entry.Path != "" {
 			normalized = append(normalized, entry)
 		}
 	}
 	return normalized
+}
+
+// NormalizePathEntryType treats only "exe" as executable; all other values default to file.
+func NormalizePathEntryType(kind string) string {
+	if strings.TrimSpace(kind) == "exe" {
+		return "exe"
+	}
+	return "file"
 }
 
 // Validate checks that every configured path entry has a non-empty path.

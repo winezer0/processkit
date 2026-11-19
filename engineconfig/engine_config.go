@@ -64,6 +64,7 @@ type EngineConfig struct {
 	ConfigPath          string            `yaml:"config_path"`
 	CAFile              string            `yaml:"ca_file"`
 	PluginDirs          PathEntries       `yaml:"plugins_dir"`
+	Dependencies        PathEntries       `yaml:"dependencies"`
 	Environment         map[string]string `yaml:"environment" json:"-"`
 	Others              map[string]any    `yaml:"others"`
 	WorkingDirectory    string            `yaml:"working_directory"`
@@ -82,6 +83,7 @@ func (config EngineConfig) Normalize() EngineConfig {
 	config.Runtime.BinaryPath = strings.TrimSpace(config.Runtime.BinaryPath)
 	config.Runtime.PluginsDir = strings.TrimSpace(config.Runtime.PluginsDir)
 	config.PluginDirs = NormalizePathEntries(config.PluginDirs, config.Runtime.PluginsDir)
+	config.Dependencies = NormalizePathEntries(config.Dependencies, "")
 	config.Runtime.PluginsDir = firstPluginPath(config.PluginDirs)
 	config.WorkingDirectory = strings.TrimSpace(config.WorkingDirectory)
 	config.ProxyURL = strings.TrimSpace(config.ProxyURL)
@@ -113,6 +115,9 @@ func (config EngineConfig) Validate() error {
 		validationErrors = append(validationErrors, err)
 	}
 	if err := config.PluginDirs.ValidateField("plugins_dir"); err != nil {
+		validationErrors = append(validationErrors, err)
+	}
+	if err := config.Dependencies.ValidateField("dependencies"); err != nil {
 		validationErrors = append(validationErrors, err)
 	}
 	if proxyURL := strings.TrimSpace(config.ProxyURL); proxyURL != "" {

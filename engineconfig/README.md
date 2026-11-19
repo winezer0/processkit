@@ -14,6 +14,7 @@
 | `config_path` | `ConfigPath` | 引擎配置文件路径。 |
 | `ca_file` | `CAFile` | CA 证书文件路径。 |
 | `plugins_dir` | `PluginDirs` | 插件目录；兼容单个字符串路径，也可配置带可选 `name` 和 `required` 字段的列表。 |
+| `dependencies` | `Dependencies` | 依赖路径；支持单个字符串或路径列表，条目可选 `type`（`exe` 或 `file`）。 |
 | `environment` | `Environment` | 子进程环境变量映射；不序列化到 JSON。 |
 | `others` | `Others` | 引擎专用的扩展设置。 |
 | `working_directory` | `WorkingDirectory` | 引擎工作目录。 |
@@ -39,6 +40,10 @@ nuclei:
     - name: local-templates
       path: "${APP_DIR}/data/local-templates"
       required: false
+  dependencies:
+    - chrome
+    - path: ./rules.yaml
+      type: file
   environment:
     NUCLEI_CACHE: "${ENGINE_DIR}/.cache"
   proxy_url: "http://127.0.0.1:8080"
@@ -76,6 +81,33 @@ func currentEngineBinary(config engineconfig.EngineConfig) (string, error) {
 `EngineConfig.Validate()` 会聚合超时、二进制键和值、插件目录项以及代理 URL 的格式错误。它不验证二进制或目录是否存在。`EngineFieldError` 保留出错字段名并支持 `errors.Is` / `errors.As`；`PrefixEngineFieldErrors` 可为嵌套配置错误添加字段前缀。
 
 `plugins_dir` 继续接受旧式字符串路径；非空字符串等价于一个必需路径。新配置可使用列表，每项包含 `path`，可选 `name` 和 `required`。未指定 `required` 时默认为 `true`；未指定 `name` 时错误使用列表下标定位。名称在同一列表中必须唯一，命名条目的错误会使用名称定位。`PathEntries.NormalizePathEntries` 会清理路径并兼容旧式字符串值。`PathEntries.CheckPaths` 可在解析路径后按文件、目录或任意目标类型检查条目，并遵循 `required` 标记。
+
+`dependencies` 复用 `PathEntries` 的字符串简写和列表形式。列表可写字符串路径或包含 `path`、`type` 的对象；只有 `type: exe` 视为可执行依赖，缺省或其他值按普通文件处理。依赖路径必须非空，存在性和文件类型由 `enginepaths.ValidatePaths` 检查。
+
+## 路径格式与默认值
+
+`plugins_dir` 和 `dependencies` 都接受单个路径字符串，也接受列表。列表可以混合字符串路径和对象；对象形式为：
+
+```yaml
+dependencies:
+  - chrome
+  - path: ./rules.yaml
+    type: file
+```
+
+`dependencies` 中每项默认必需。`type: exe` 表示可执行依赖，裸命令名会通过系统 `PATH` 查找；缺省或不支持的类型值均按 `file` 处理。`file` 和 `exe` 都要求解析结果是普通文件；检查路径不会启动依赖程序。
+
+主要默认值如下：
+
+| 设置 | 默认值 | 说明 |
+| --- | --- | --- |
+| `enabled` | `true` | `EnabledByDefault()` 将未设置的值视为启用。 |
+| `check_timeout_seconds` | `30` 秒 | `Normalize()` 将 `0` 规范化为 30；有效范围为 1–300。 |
+| `plugins_dir[].required` | `true` | 缺失时按必需目录处理。 |
+| `dependencies[].type` | `file` | 只有明确写 `exe` 才按可执行程序查找。 |
+| `dependencies[]` | 空列表 | 不声明依赖时不执行依赖检查。 |
+
+当前文档通过 YAML 示例展示配置写法，并在字段表和本节说明默认值；它没有单独定义 Markdown 排版或代码风格规范。
 
 ## 导入路径
 

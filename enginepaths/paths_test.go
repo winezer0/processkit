@@ -68,6 +68,27 @@ func TestResolveEnginePathsAllowsEmptyWorkingDirectory(t *testing.T) {
 	}
 }
 
+func TestResolveAndValidateDependencies(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "rules.yaml")
+	if err := os.WriteFile(file, []byte("rules"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := ResolveEnginePaths(EnginePathsConfig{
+		EngineName: "test", BinaryPath: file,
+		Dependencies: engineconfig.PathEntries{{Path: file}, {Path: file, Type: "exe"}, {Path: file, Type: "unknown"}},
+	})
+	if err != nil {
+		t.Fatalf("ResolveEnginePaths() error = %v", err)
+	}
+	if len(paths.Dependencies) != 3 || paths.Dependencies[0].Type != "file" || paths.Dependencies[1].Type != "exe" || paths.Dependencies[2].Type != "file" {
+		t.Fatalf("resolved dependencies = %#v", paths.Dependencies)
+	}
+	if err := ValidatePaths(paths, "test"); err != nil {
+		t.Fatalf("ValidatePaths() error = %v", err)
+	}
+}
+
 func TestResolveEnginePathsFindsBareBinaryOnPATH(t *testing.T) {
 	root := t.TempDir()
 	binDir := filepath.Join(root, "bin")

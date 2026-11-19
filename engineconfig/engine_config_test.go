@@ -67,6 +67,7 @@ func TestEngineConfigValidate(t *testing.T) {
 		{name: "timeout over maximum", config: EngineConfig{CheckTimeoutSeconds: 301}, wantErr: "check_timeout_seconds"},
 		{name: "invalid proxy", config: EngineConfig{ProxyURL: "proxy.example:8080"}, wantErr: "proxy_url"},
 		{name: "empty plugin entry", config: EngineConfig{PluginDirs: PathEntries{{Required: false}}}, wantErr: "plugins_dir"},
+		{name: "empty dependency path", config: EngineConfig{Dependencies: PathEntries{{}}}, wantErr: "dependencies"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

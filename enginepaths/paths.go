@@ -26,6 +26,7 @@ type EnginePathsConfig struct {
 	CAFile           string
 	PluginsDir       string
 	PluginDirs       engineconfig.PathEntries
+	Dependencies     engineconfig.PathEntries
 	WorkingDirectory string
 	Environment      map[string]string
 }
@@ -37,6 +38,7 @@ type ResolvedPaths struct {
 	CAFile           string
 	PluginsDir       string
 	PluginDirs       engineconfig.PathEntries
+	Dependencies     engineconfig.PathEntries
 	WorkingDirectory string
 	Environment      map[string]string
 }
@@ -98,6 +100,24 @@ func ResolveEnginePaths(config EnginePathsConfig) (ResolvedPaths, error) {
 			paths.PluginsDir = resolved
 		}
 	}
+	for index, entry := range engineconfig.NormalizePathEntries(config.Dependencies, "") {
+		resolved := ""
+		if engineconfig.NormalizePathEntryType(entry.Type) == "exe" && isBareCommandName(strings.TrimSpace(entry.Path)) {
+			command := strings.TrimSpace(entry.Path)
+			command, err = expand.Expand(command, resolveOptions.Variables, false, true)
+			if err == nil {
+				resolved, err = exec.LookPath(command)
+			}
+		} else {
+			resolved, err = resolveEnginePath(config.EngineName, fmt.Sprintf("dependency %d", index), entry.Path, resolveOptions)
+		}
+		if err != nil {
+			return ResolvedPaths{}, fmt.Errorf("dependencies[%d] (%s): %w", index, entry.Path, err)
+		}
+		entry.Path = resolved
+		entry.Type = engineconfig.NormalizePathEntryType(entry.Type)
+		paths.Dependencies = append(paths.Dependencies, entry)
+	}
 	return paths, nil
 }
 
@@ -142,6 +162,14 @@ func ValidatePaths(paths ResolvedPaths, engineName string) error {
 	pluginDirs := engineconfig.NormalizePathEntries(paths.PluginDirs, paths.PluginsDir)
 	if err := pluginDirs.CheckPaths(engineconfig.PathKindDirectory, engineName+" plugins", "plugins_dir"); err != nil {
 		validationErrors = append(validationErrors, err)
+	}
+	for index, dependency := range paths.Dependencies {
+		if err := requirePath(dependency.Path, pathresolver.KindFile); err != nil {
+			validationErrors = append(validationErrors, &engineconfig.EngineFieldError{
+				Field: fmt.Sprintf("dependencies[%d].path", index),
+				Err:   fmt.Errorf("%s dependency %q must be a regular file: %w", engineName, dependency.Path, err),
+			})
+		}
 	}
 	if strings.TrimSpace(paths.WorkingDirectory) != "" {
 		if err := requirePath(paths.WorkingDirectory, pathresolver.KindDirectory); err != nil {
