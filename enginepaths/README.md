@@ -27,7 +27,7 @@ func resolveNucleiPaths() (enginepaths.ResolvedPaths, error) {
 }
 ```
 
-`ResolveEnginePaths` 返回 `ResolvedPaths`，其中路径已展开并解析。它要求提供 `BinaryPath`；裸命令名（例如 `nuclei`）会通过 `PATH` 查找，显式路径按路径规则解析。配置文件、CA 文件、工作目录和插件目录可省略。路径是否存在及类型是否正确由 `ValidatePaths` 检查。
+`ResolveEnginePaths` 返回 `ResolvedPaths`，其中路径已展开并解析。它要求提供 `BinaryPath`；裸命令名（例如 `nuclei`）按当前工作目录、宿主程序目录、系统 `PATH` 的顺序查找，显式绝对路径只检查指定位置，不回退到其他位置。配置文件、CA 文件、工作目录、插件目录和依赖列表可省略。要检查配置中的依赖，调用方需显式将 `EngineConfig.Dependencies` 传给 `EnginePathsConfig.Dependencies`。`exe` 依赖的裸命令名也使用相同查找顺序；带目录的相对路径按工作目录、宿主程序目录等候选位置解析。`file` 依赖按通用路径规则解析。路径是否存在及类型是否正确由 `ValidatePaths` 检查。
 
 `EnginePathsConfig` 和返回值 `ResolvedPaths` 包含引擎名、二进制、配置文件、CA 文件、插件目录、工作目录和子进程环境。插件目录通过 `engineconfig.PathEntries` 表示，每个条目可以指定 `Required`；校验时缺失的可选目录会被允许。
 

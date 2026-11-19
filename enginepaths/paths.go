@@ -103,11 +103,7 @@ func ResolveEnginePaths(config EnginePathsConfig) (ResolvedPaths, error) {
 	for index, entry := range engineconfig.NormalizePathEntries(config.Dependencies, "") {
 		resolved := ""
 		if engineconfig.NormalizePathEntryType(entry.Type) == "exe" && isBareCommandName(strings.TrimSpace(entry.Path)) {
-			command := strings.TrimSpace(entry.Path)
-			command, err = expand.Expand(command, resolveOptions.Variables, false, true)
-			if err == nil {
-				resolved, err = exec.LookPath(command)
-			}
+			resolved, err = resolveBareExecutable(entry.Path, resolveOptions)
 		} else {
 			resolved, err = resolveEnginePath(config.EngineName, fmt.Sprintf("dependency %d", index), entry.Path, resolveOptions)
 		}
@@ -119,6 +115,27 @@ func ResolveEnginePaths(config EnginePathsConfig) (ResolvedPaths, error) {
 		paths.Dependencies = append(paths.Dependencies, entry)
 	}
 	return paths, nil
+}
+
+func resolveBareExecutable(command string, options pathResolutionOptions) (string, error) {
+	expanded, err := expand.Expand(strings.TrimSpace(command), options.Variables, false, true)
+	if err != nil {
+		return "", fmt.Errorf("expand dependency executable: %w", err)
+	}
+	local, localErr := pathresolver.Resolve(expanded, pathresolver.Options{
+		Kind: pathresolver.KindFile, ExecutablePath: options.ExecutablePath,
+	})
+	if localErr == nil && local.Exists {
+		return local.Path, nil
+	}
+	resolved, pathErr := exec.LookPath(expanded)
+	if pathErr == nil {
+		return resolved, nil
+	}
+	if localErr != nil {
+		return "", fmt.Errorf("resolve in working and application directories (%v), then PATH: %w", localErr, pathErr)
+	}
+	return local.Path, nil
 }
 
 // ResolveStandalonePath resolves a path using APP_DIR and the standard path bases.
@@ -252,9 +269,11 @@ func resolveBinaryPath(engineName, binaryPath string, options pathResolutionOpti
 		return "", fmt.Errorf("expand %s binary path: %w", engineName, err)
 	}
 	if isBareCommandName(expanded) {
-		if resolved, err := exec.LookPath(expanded); err == nil {
-			return resolved, nil
+		resolved, err := resolveBareExecutable(expanded, options)
+		if err != nil {
+			return "", fmt.Errorf("resolve %s binary path: %w", engineName, err)
 		}
+		return resolved, nil
 	}
 	result, err := pathresolver.Resolve(expanded, pathresolver.Options{
 		Kind: pathresolver.KindAny, ExecutablePath: options.ExecutablePath,

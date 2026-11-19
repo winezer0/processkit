@@ -125,10 +125,11 @@ func parsePathEntry(node *yaml.Node) (PathEntry, error) {
 			}
 			entry.Path = strings.TrimSpace(value.Value)
 		case "type":
-			if value.Kind != yaml.ScalarNode || value.Tag != "!!str" {
-				return PathEntry{}, &EngineFieldError{Field: "type", Err: fmt.Errorf("must be a string")}
+			if value.Kind == yaml.ScalarNode && value.Tag == "!!str" {
+				entry.Type = NormalizePathEntryType(value.Value)
+			} else {
+				entry.Type = "file"
 			}
-			entry.Type = strings.TrimSpace(value.Value)
 		case "required":
 			if value.Kind != yaml.ScalarNode || value.Tag != "!!bool" {
 				return PathEntry{}, &EngineFieldError{Field: "required", Err: fmt.Errorf("must be a boolean")}

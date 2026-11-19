@@ -26,6 +26,8 @@ func TestPathEntriesUnmarshalYAML(t *testing.T) {
 		{name: "list item needs path", document: "plugins_dir:\n  - required: false\n", wantErr: "path is required"},
 		{name: "list accepts string shorthand", document: "plugins_dir:\n  - ./templates\n", want: PathEntries{{Path: "./templates", Required: true}}},
 		{name: "list accepts type", document: "plugins_dir:\n  - path: ./chrome\n    type: exe\n", want: PathEntries{{Path: "./chrome", Type: "exe", Required: true}}},
+		{name: "invalid type string defaults to file", document: "plugins_dir:\n  - path: ./asset\n    type: binary\n", want: PathEntries{{Path: "./asset", Type: "file", Required: true}}},
+		{name: "non-string type defaults to file", document: "plugins_dir:\n  - path: ./asset\n    type: 123\n", want: PathEntries{{Path: "./asset", Type: "file", Required: true}}},
 		{name: "empty name rejected", document: "plugins_dir:\n  - name: \" \"\n    path: ./templates\n", wantErr: "must not be empty"},
 		{name: "duplicate names rejected", document: "plugins_dir:\n  - name: templates\n    path: ./templates\n  - name: templates\n    path: ./custom\n", wantErr: `plugins_dir["templates"].name`},
 		{name: "unsupported map", document: "plugins_dir:\n  path: ./templates\n", wantErr: "expected a path string or list"},

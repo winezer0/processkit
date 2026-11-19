@@ -95,7 +95,7 @@ dependencies:
     type: file
 ```
 
-`dependencies` 中每项默认必需。`type: exe` 表示可执行依赖，裸命令名会通过系统 `PATH` 查找；缺省或不支持的类型值均按 `file` 处理。`file` 和 `exe` 都要求解析结果是普通文件；检查路径不会启动依赖程序。
+`binary_path` 和 `type: exe` 依赖的裸命令名均按当前工作目录、宿主程序目录、系统 `PATH` 的顺序查找。显式绝对路径直接检查，不回退到其他位置；带目录的相对路径按当前工作目录和宿主程序目录等候选位置查找。`dependencies` 中每项默认必需。缺省或不支持的依赖类型值（包括非字符串值）均按 `file` 处理。两类依赖都要求解析结果是普通文件；检查路径不会启动依赖程序。
 
 主要默认值如下：
 
@@ -106,6 +106,8 @@ dependencies:
 | `plugins_dir[].required` | `true` | 缺失时按必需目录处理。 |
 | `dependencies[].type` | `file` | 只有明确写 `exe` 才按可执行程序查找。 |
 | `dependencies[]` | 空列表 | 不声明依赖时不执行依赖检查。 |
+
+将配置传入路径解析时，需要显式转交依赖列表，例如 `EnginePathsConfig{Dependencies: config.Dependencies, ...}`；仅在 `EngineConfig` 中声明依赖不会自动触发路径检查。
 
 当前文档通过 YAML 示例展示配置写法，并在字段表和本节说明默认值；它没有单独定义 Markdown 排版或代码风格规范。
 

@@ -122,6 +122,75 @@ func TestResolveEnginePathsFindsBareBinaryOnPATH(t *testing.T) {
 	}
 }
 
+func TestResolveEnginePathsFindsDependencyInWorkingDirectoryBeforePATH(t *testing.T) {
+	root := t.TempDir()
+	workDir := filepath.Join(root, "work")
+	pathDir := filepath.Join(root, "path")
+	for _, directory := range []string{workDir, pathDir} {
+		if err := os.Mkdir(directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := "dependency-command"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	local := filepath.Join(workDir, name)
+	fromPath := filepath.Join(pathDir, name)
+	for _, path := range []string{local, fromPath} {
+		if err := os.WriteFile(path, []byte("command"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", pathDir)
+	oldWorkingDirectory, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(workDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldWorkingDirectory) })
+
+	paths, err := ResolveEnginePaths(EnginePathsConfig{
+		EngineName: "test", BinaryPath: local,
+		Dependencies: engineconfig.PathEntries{{Path: name, Type: "exe"}},
+	})
+	if err != nil {
+		t.Fatalf("ResolveEnginePaths() error = %v", err)
+	}
+	if got := paths.Dependencies[0].Path; got != local {
+		t.Fatalf("dependency path = %q, want working-directory path %q", got, local)
+	}
+	paths, err = ResolveEnginePaths(EnginePathsConfig{EngineName: "test", BinaryPath: name})
+	if err != nil {
+		t.Fatalf("ResolveEnginePaths(binary local priority) error = %v", err)
+	}
+	if paths.BinaryPath != local {
+		t.Fatalf("binary path = %q, want working-directory path %q", paths.BinaryPath, local)
+	}
+	if err := os.Remove(local); err != nil {
+		t.Fatal(err)
+	}
+	paths, err = ResolveEnginePaths(EnginePathsConfig{
+		EngineName: "test", BinaryPath: fromPath,
+		Dependencies: engineconfig.PathEntries{{Path: name, Type: "exe"}},
+	})
+	if err != nil {
+		t.Fatalf("ResolveEnginePaths(PATH fallback) error = %v", err)
+	}
+	if got := paths.Dependencies[0].Path; got != fromPath {
+		t.Fatalf("PATH fallback dependency = %q, want %q", got, fromPath)
+	}
+	paths, err = ResolveEnginePaths(EnginePathsConfig{EngineName: "test", BinaryPath: name})
+	if err != nil {
+		t.Fatalf("ResolveEnginePaths(binary PATH fallback) error = %v", err)
+	}
+	if paths.BinaryPath != fromPath {
+		t.Fatalf("binary PATH fallback = %q, want %q", paths.BinaryPath, fromPath)
+	}
+}
+
 func TestResolveEnginePathsKeepsExplicitBinaryPathOutOfPATHLookup(t *testing.T) {
 	root := t.TempDir()
 	binDir := filepath.Join(root, "bin")
