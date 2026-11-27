@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `enabled` | `Enabled` | 可选启用状态；`nil` 时 `EnabledByDefault()` 返回 `true`。 |
 | `check_timeout_seconds` | `CheckTimeoutSeconds` | 引擎检查超时秒数。`Normalize()` 将 `0` 设为 30；`Validate()` 接受 1–300。 |
-| `binary_path` | `BinaryPaths` | 按 `GOOS_GOARCH` 键配置可执行文件路径。 |
+| `binary_path` | `BinaryPaths` | 按 `GOOS_GOARCH` 键配置路径字符串或结构化二进制条目。 |
 | `config_path` | `ConfigPath` | 引擎配置文件路径。 |
 | `ca_file` | `CAFile` | CA 证书文件路径。 |
 | `plugins_dir` | `PluginDirs` | 插件目录；兼容单个字符串路径，也可配置带可选 `name` 和 `required` 字段的列表。 |
@@ -51,7 +51,22 @@ nuclei:
     rate_limit: 150
 ```
 
-表达式在配置解析阶段会作为普通字符串保留。由调用方使用 [`enginepaths`](../enginepaths/README.md) 解析路径和进程环境变量。
+`binary_path` 保留旧式平台路径字符串，并允许平台值使用对象形式。旧字符串等价于只配置 `program`：
+
+```yaml
+binary_path:
+  windows_amd64: "${APP_DIR}/third/tool.exe"
+  linux_amd64:
+    program: "${APP_DIR}/third/tool"
+    download: https://downloads.example.test/tool.tar.gz
+    ziptype: auto
+    version_args: ["--version"]
+    version_regex: 'v?[0-9]+(\.[0-9]+)+'
+```
+
+对象形式要求 `program`；`download`、`ziptype`、`version_args` 和 `version_regex` 可选。下载地址只允许绝对 HTTP 或 HTTPS URL。`version_args` 是独立 argv 参数列表，由 `os/exec` 直接传给程序，不经过 shell。配置 `version_regex` 时，版本值是输出中的首个完整匹配；正则为空时使用清理 ANSI 控制符和换行后的完整输出，并裁剪为最多 20 个 Unicode 字符。
+
+`BinaryPaths.Current()` 仍返回当前平台的程序路径；`CurrentEntry()` 和 `ForEntry()` 可读取结构化条目。表达式在配置解析阶段会作为普通字符串保留。由调用方使用 [`enginepaths`](../enginepaths/README.md) 解析路径和进程环境变量。
 
 ## 规范化、选择平台路径和校验
 

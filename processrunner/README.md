@@ -189,7 +189,9 @@ health := processrunner.CheckTools(ctx, []processrunner.Tool{
 })
 ```
 
-返回顺序与输入一致，每项 `ToolHealth` 包含 `Name`、`Ready`、`Version`、`Error`。先查找可执行文件，再通过同一执行器运行版本命令；每项执行 context 最多 3 秒，并受调用方 context 限制，收尾可能延长实际耗时。成功时合并捕获最多 4096 字节并去除首尾空白，版本输出截断本身不会使 `Ready` 变为 false。
+返回顺序与输入一致，每项 `ToolHealth` 包含 `Name`、`Ready`、`Version`、`Error`。先查找可执行文件，再通过同一执行器运行版本命令；每项执行 context 最多 3 秒，并受调用方 context 限制，收尾可能延长实际耗时。成功时合并捕获最多 4096 字节，并对版本标签清理 ANSI 控制符和换行，再截为最多 20 个 Unicode 字符。`Tool.VersionRegex` 可选；设置后取输出中的首个完整匹配，无匹配时版本为空。
+
+`VersionArgs` 中的每项都是独立 argv 参数，直接传给 `os/exec`，不会经 shell 拼接或拆分；例如 `[]string{"--version", "--short"}` 会作为两个参数执行。
 
 每个工具独立启动 goroutine，目前没有并发上限；大列表应由调用方分批或限流。检查适用于只读版本命令，`Ready` 不代表完整业务能力验证。
 

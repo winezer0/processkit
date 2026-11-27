@@ -3,15 +3,21 @@ package processrunner
 import (
 	"context"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
+const versionLabelCharacters = 20
+
+var versionANSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+
 // Tool identifies a configured executable and its read-only version command.
 type Tool struct {
 	Name, Binary string
 	VersionArgs  []string
+	VersionRegex string
 }
 
 // ToolHealth reports actual executable readiness without exposing filesystem paths or arguments.
@@ -37,6 +43,11 @@ func CheckTools(ctx context.Context, tools []Tool) []ToolHealth {
 // checkTool validates executable lookup and version execution within three seconds.
 func checkTool(ctx context.Context, tool Tool) ToolHealth {
 	health := ToolHealth{Name: tool.Name}
+	versionRegex, err := compileVersionRegex(tool.VersionRegex)
+	if err != nil {
+		health.Error = "version check configuration is invalid"
+		return health
+	}
 	path, err := exec.LookPath(tool.Binary)
 	if err != nil {
 		health.Error = "executable is missing or not executable"
@@ -55,6 +66,27 @@ func checkTool(ctx context.Context, tool Tool) ToolHealth {
 		return health
 	}
 	health.Ready = true
-	health.Version = strings.TrimSpace(string(result.Output))
+	health.Version = extractVersion(result.Output, versionRegex)
 	return health
+}
+
+func compileVersionRegex(pattern string) (*regexp.Regexp, error) {
+	if strings.TrimSpace(pattern) == "" {
+		return nil, nil
+	}
+	return regexp.Compile(pattern)
+}
+
+func extractVersion(output []byte, pattern *regexp.Regexp) string {
+	value := versionANSI.ReplaceAllString(string(output), "")
+	value = strings.NewReplacer("\r", "", "\n", "").Replace(value)
+	value = strings.TrimSpace(value)
+	if pattern != nil {
+		value = pattern.FindString(value)
+	}
+	runes := []rune(value)
+	if len(runes) > versionLabelCharacters {
+		return string(runes[:versionLabelCharacters])
+	}
+	return value
 }

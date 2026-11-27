@@ -4,6 +4,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestForSelectsConfiguredOSArchitecture(t *testing.T) {
@@ -69,5 +71,97 @@ func TestBinaryPathsValidateRejectsEmptyConfiguredPath(t *testing.T) {
 	err := (BinaryPaths{"linux_amd64": "  "}).Validate()
 	if err == nil || !strings.Contains(err.Error(), "binary_path.linux_amd64") || !strings.Contains(err.Error(), "must not be empty") {
 		t.Fatalf("Validate() error = %v, want empty linux_amd64 path error", err)
+	}
+}
+
+func TestBinaryPathsUnmarshalPreservesLegacyAndStructuredEntries(t *testing.T) {
+	var config struct {
+		BinaryPaths BinaryPaths `yaml:"binary_path"`
+	}
+	content := `binary_path:
+  windows_amd64: ./third/tool.exe
+  linux_amd64:
+    program: ./third/tool
+    download: https://downloads.example.test/tool.tar.gz
+    ziptype: auto
+    version_args: ["--version", "--short"]
+    version_regex: 'v?[0-9]+(\.[0-9]+)+'
+`
+	if err := yaml.Unmarshal([]byte(content), &config); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	if got := config.BinaryPaths["windows_amd64"]; got != "./third/tool.exe" {
+		t.Fatalf("legacy path value = %#v", got)
+	}
+	entry, key, err := config.BinaryPaths.ForEntry("linux", "amd64")
+	if err != nil {
+		t.Fatalf("ForEntry() error = %v", err)
+	}
+	if key != "linux_amd64" || entry.Program() != "./third/tool" || entry.Download() != "https://downloads.example.test/tool.tar.gz" || entry.ZipType() != "auto" || entry.VersionRegex() != `v?[0-9]+(\.[0-9]+)+` {
+		t.Fatalf("structured entry = %#v, key = %q", entry, key)
+	}
+	if got := entry.VersionArgs(); len(got) != 2 || got[0] != "--version" || got[1] != "--short" {
+		t.Fatalf("VersionArgs() = %#v", got)
+	}
+	if err := config.BinaryPaths.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}
+
+func TestBinaryPathsUnmarshalAllowsNullOptionalVersionArgs(t *testing.T) {
+	var config struct {
+		BinaryPaths BinaryPaths `yaml:"binary_path"`
+	}
+	content := "binary_path:\n  linux_amd64:\n    program: ./third/tool\n    version_args: null\n"
+	if err := yaml.Unmarshal([]byte(content), &config); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	entry, _, err := config.BinaryPaths.ForEntry("linux", "amd64")
+	if err != nil {
+		t.Fatalf("ForEntry() error = %v", err)
+	}
+	if got := entry.VersionArgs(); len(got) != 0 {
+		t.Fatalf("VersionArgs() = %#v, want empty", got)
+	}
+	if err := config.BinaryPaths.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}
+
+func TestBinaryPathsUnmarshalRejectsMalformedStructuredEntries(t *testing.T) {
+	for _, test := range []struct {
+		name, entry, want string
+	}{
+		{"missing program", "download: https://downloads.example.test/tool.zip", "binary_path.linux_amd64.program"},
+		{"unknown field", "program: ./tool\nverion_regex: '.*'", "binary_path.linux_amd64.verion_regex"},
+		{"invalid URL", "program: ./tool\ndownload: file:///tmp/tool.zip", "binary_path.linux_amd64.download"},
+		{"invalid regex", "program: ./tool\nversion_regex: '['", "binary_path.linux_amd64.version_regex"},
+		{"non-string argument", "program: ./tool\nversion_args: [1]", "binary_path.linux_amd64.version_args"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			content := "binary_path:\n  linux_amd64:\n    " + strings.ReplaceAll(test.entry, "\n", "\n    ") + "\n"
+			var config struct {
+				BinaryPaths BinaryPaths `yaml:"binary_path"`
+			}
+			if err := yaml.Unmarshal([]byte(content), &config); err != nil {
+				if !strings.Contains(err.Error(), test.want) {
+					t.Fatalf("Unmarshal() error = %v, want field %q", err, test.want)
+				}
+				return
+			}
+			err := config.BinaryPaths.Validate()
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("Validate() error = %v, want field %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestBinaryEntryVersionArgsAreReturnedWithoutShellSplitting(t *testing.T) {
+	argument := `--version; $(touch marker)`
+	entry := BinaryEntry{binaryProgramKey: "./tool", binaryVersionArgsKey: []string{argument}}
+	got := entry.VersionArgs()
+	if len(got) != 1 || got[0] != argument {
+		t.Fatalf("VersionArgs() = %#v, want one literal argument", got)
 	}
 }

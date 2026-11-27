@@ -122,13 +122,13 @@ func TestCheckToolsCanceledContext(t *testing.T) {
 	}
 }
 
-// TestCheckToolsTruncatesVersionOutput verifies the health API's 4 KiB bound.
-func TestCheckToolsTruncatesVersionOutput(t *testing.T) {
+// TestCheckToolsBoundsVersionLabel verifies extracted version labels stay short.
+func TestCheckToolsBoundsVersionLabel(t *testing.T) {
 	t.Setenv(regressionHelperEnvironment, "version-large")
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	results := CheckTools(ctx, []Tool{{Name: "large", Binary: os.Args[0], VersionArgs: []string{"-test.run=^TestRegressionProcessHelper$"}}})
-	if len(results) != 1 || !results[0].Ready || results[0].Error != "" || results[0].Version != strings.Repeat("a", 4096) {
+	if len(results) != 1 || !results[0].Ready || results[0].Error != "" || results[0].Version != strings.Repeat("a", versionLabelCharacters) {
 		t.Fatalf("health=%#v", results)
 	}
 }
