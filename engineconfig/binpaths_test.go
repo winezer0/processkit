@@ -152,6 +152,7 @@ func TestBinaryPathsUnmarshalRejectsMalformedStructuredEntries(t *testing.T) {
 		{"unknown field", "program: ./tool\nverion_regex: '.*'", "binary_path.linux_amd64.verion_regex"},
 		{"invalid URL", "program: ./tool\ndownload: file:///tmp/tool.zip", "binary_path.linux_amd64.download"},
 		{"non-string checksum", "program: ./tool\nchecksum: 123", "binary_path.linux_amd64.checksum"},
+		{"NUL checksum", "program: ./tool\nchecksum: \"sha256:abc\\0def\"", "binary_path.linux_amd64.checksum"},
 		{"invalid regex", "program: ./tool\nversion_regex: '['", "binary_path.linux_amd64.version_regex"},
 		{"non-string argument", "program: ./tool\nversion_args: [1]", "binary_path.linux_amd64.version_args"},
 	} {
