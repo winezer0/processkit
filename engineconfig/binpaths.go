@@ -15,6 +15,7 @@ import (
 const (
 	binaryProgramKey      = "program"
 	binaryDownloadKey     = "download"
+	binaryChecksumKey     = "checksum"
 	binaryZipTypeKey      = "ziptype"
 	binaryVersionArgsKey  = "version_args"
 	binaryVersionRegexKey = "version_regex"
@@ -80,7 +81,7 @@ func parseBinaryEntry(node *yaml.Node, field string) (BinaryEntry, error) {
 			return nil, &EngineFieldError{Field: field + "." + name, Err: errors.New("duplicate field")}
 		}
 		switch name {
-		case binaryProgramKey, binaryDownloadKey, binaryZipTypeKey, binaryVersionRegexKey:
+		case binaryProgramKey, binaryDownloadKey, binaryChecksumKey, binaryZipTypeKey, binaryVersionRegexKey:
 			if value.Tag == "!!null" && name != binaryProgramKey {
 				entry[name] = ""
 				continue
@@ -127,6 +128,9 @@ func (entry BinaryEntry) Program() string { return entry.stringValue(binaryProgr
 
 // Download returns the optional package URL.
 func (entry BinaryEntry) Download() string { return entry.stringValue(binaryDownloadKey) }
+
+// Checksum returns the optional checksum value or checksum source URL.
+func (entry BinaryEntry) Checksum() string { return entry.stringValue(binaryChecksumKey) }
 
 // ZipType returns the optional archive extraction type.
 func (entry BinaryEntry) ZipType() string { return entry.stringValue(binaryZipTypeKey) }
@@ -203,7 +207,7 @@ func (entry BinaryEntry) Normalize() BinaryEntry {
 	normalized := make(BinaryEntry, len(entry))
 	for key, value := range entry {
 		switch key {
-		case binaryProgramKey, binaryDownloadKey, binaryZipTypeKey, binaryVersionRegexKey:
+		case binaryProgramKey, binaryDownloadKey, binaryChecksumKey, binaryZipTypeKey, binaryVersionRegexKey:
 			if text, ok := value.(string); ok {
 				normalized[key] = strings.TrimSpace(text)
 			} else {
@@ -254,7 +258,7 @@ func (entry BinaryEntry) validate(field string) []error {
 	var validationErrors []error
 	for key := range entry {
 		switch key {
-		case binaryProgramKey, binaryDownloadKey, binaryZipTypeKey, binaryVersionArgsKey, binaryVersionRegexKey:
+		case binaryProgramKey, binaryDownloadKey, binaryChecksumKey, binaryZipTypeKey, binaryVersionArgsKey, binaryVersionRegexKey:
 		default:
 			validationErrors = append(validationErrors, &EngineFieldError{Field: field + "." + key, Err: fmt.Errorf("unknown field %q", key)})
 		}
@@ -263,7 +267,7 @@ func (entry BinaryEntry) validate(field string) []error {
 	if !ok || strings.TrimSpace(program) == "" {
 		validationErrors = append(validationErrors, &EngineFieldError{Field: field + "." + binaryProgramKey, Err: errors.New("must not be empty and must be a string")})
 	}
-	for _, key := range []string{binaryDownloadKey, binaryZipTypeKey, binaryVersionRegexKey} {
+	for _, key := range []string{binaryDownloadKey, binaryChecksumKey, binaryZipTypeKey, binaryVersionRegexKey} {
 		value, exists := entry[key]
 		if !exists {
 			continue
@@ -274,6 +278,9 @@ func (entry BinaryEntry) validate(field string) []error {
 			continue
 		}
 		text = strings.TrimSpace(text)
+		if key == binaryChecksumKey && strings.ContainsRune(text, '\x00') {
+			validationErrors = append(validationErrors, &EngineFieldError{Field: field + "." + key, Err: errors.New("cannot contain NUL")})
+		}
 		if key == binaryDownloadKey && text != "" {
 			if err := validateDownloadURL(text); err != nil {
 				validationErrors = append(validationErrors, &EngineFieldError{Field: field + "." + key, Err: err})

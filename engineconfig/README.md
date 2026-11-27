@@ -59,12 +59,13 @@ binary_path:
   linux_amd64:
     program: "${APP_DIR}/third/tool"
     download: https://downloads.example.test/tool.tar.gz
+    checksum: sha256:https://downloads.example.test/tool.tar.gz.sha256
     ziptype: auto
     version_args: ["--version"]
     version_regex: 'v?[0-9]+(\.[0-9]+)+'
 ```
 
-对象形式要求 `program`；`download`、`ziptype`、`version_args` 和 `version_regex` 可选。下载地址只允许绝对 HTTP 或 HTTPS URL。`version_args` 是独立 argv 参数列表，由 `os/exec` 直接传给程序，不经过 shell。配置 `version_regex` 时，版本值是输出中的首个完整匹配；正则为空时使用清理 ANSI 控制符和换行后的完整输出，并裁剪为最多 20 个 Unicode 字符。
+对象形式要求 `program`；`download`、`checksum`、`ziptype`、`version_args` 和 `version_regex` 可选。`checksum` 是调用方使用的校验值或校验文件 URL，格式由下载调用方解释。下载地址只允许绝对 HTTP 或 HTTPS URL。`version_args` 是独立 argv 参数列表，由 `os/exec` 直接传给程序，不经过 shell。配置 `version_regex` 时，版本值是输出中的首个完整匹配；正则为空时使用清理 ANSI 控制符和换行后的完整输出，并裁剪为最多 20 个 Unicode 字符。
 
 `BinaryPaths.Current()` 仍返回当前平台的程序路径；`CurrentEntry()` 和 `ForEntry()` 可读取结构化条目。表达式在配置解析阶段会作为普通字符串保留。由调用方使用 [`enginepaths`](../enginepaths/README.md) 解析路径和进程环境变量。
 

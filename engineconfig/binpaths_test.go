@@ -83,6 +83,7 @@ func TestBinaryPathsUnmarshalPreservesLegacyAndStructuredEntries(t *testing.T) {
   linux_amd64:
     program: ./third/tool
     download: https://downloads.example.test/tool.tar.gz
+    checksum: sha256:https://downloads.example.test/tool.tar.gz.sha256
     ziptype: auto
     version_args: ["--version", "--short"]
     version_regex: 'v?[0-9]+(\.[0-9]+)+'
@@ -102,6 +103,9 @@ func TestBinaryPathsUnmarshalPreservesLegacyAndStructuredEntries(t *testing.T) {
 	}
 	if got := entry.VersionArgs(); len(got) != 2 || got[0] != "--version" || got[1] != "--short" {
 		t.Fatalf("VersionArgs() = %#v", got)
+	}
+	if got := entry.Checksum(); got != "sha256:https://downloads.example.test/tool.tar.gz.sha256" {
+		t.Fatalf("Checksum() = %q", got)
 	}
 	if err := config.BinaryPaths.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v", err)
@@ -128,6 +132,18 @@ func TestBinaryPathsUnmarshalAllowsNullOptionalVersionArgs(t *testing.T) {
 	}
 }
 
+func TestBinaryPathsValidateAcceptsGitHubLatestPatternURL(t *testing.T) {
+	paths := BinaryPaths{
+		"linux_amd64": BinaryEntry{
+			binaryProgramKey:  "./third/tool",
+			binaryDownloadKey: "https://github.com/winezer0/murphysec/releases/latest?pattern=murphysec_*_linux_amd64.tar.gz",
+		},
+	}
+	if err := paths.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}
+
 func TestBinaryPathsUnmarshalRejectsMalformedStructuredEntries(t *testing.T) {
 	for _, test := range []struct {
 		name, entry, want string
@@ -135,6 +151,7 @@ func TestBinaryPathsUnmarshalRejectsMalformedStructuredEntries(t *testing.T) {
 		{"missing program", "download: https://downloads.example.test/tool.zip", "binary_path.linux_amd64.program"},
 		{"unknown field", "program: ./tool\nverion_regex: '.*'", "binary_path.linux_amd64.verion_regex"},
 		{"invalid URL", "program: ./tool\ndownload: file:///tmp/tool.zip", "binary_path.linux_amd64.download"},
+		{"non-string checksum", "program: ./tool\nchecksum: 123", "binary_path.linux_amd64.checksum"},
 		{"invalid regex", "program: ./tool\nversion_regex: '['", "binary_path.linux_amd64.version_regex"},
 		{"non-string argument", "program: ./tool\nversion_args: [1]", "binary_path.linux_amd64.version_args"},
 	} {
