@@ -10,8 +10,13 @@ import (
 )
 
 const versionLabelCharacters = 20
+const commonVersionSuffixPattern = `(([-.][0-9A-Za-z]+([-.][0-9A-Za-z]+)*|(alpha|beta|preview|pre|rc|dev|post|rev|a|b)[0-9A-Za-z.-]*)?(\+[0-9A-Za-z]+([-.][0-9A-Za-z]+)*)?)`
 
-var versionANSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+var (
+	versionANSI          = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+	versionLabelPattern  = regexp.MustCompile(`(?i)\b(version|release|ver)\b[[:space:]:="'=\x60#-]*((go|v)?[0-9]+(\.[0-9]+){0,3}` + commonVersionSuffixPattern + `)\b`)
+	commonVersionPattern = regexp.MustCompile(`(?i)\b((go|v)?[0-9]+(\.[0-9]+){1,3}` + commonVersionSuffixPattern + `)\b`)
+)
 
 // Tool identifies a configured executable and its read-only version command.
 type Tool struct {
@@ -79,14 +84,27 @@ func compileVersionRegex(pattern string) (*regexp.Regexp, error) {
 
 func extractVersion(output []byte, pattern *regexp.Regexp) string {
 	value := versionANSI.ReplaceAllString(string(output), "")
-	value = strings.NewReplacer("\r", "", "\n", "").Replace(value)
+	value = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(value)
 	value = strings.TrimSpace(value)
 	if pattern != nil {
 		value = pattern.FindString(value)
+	} else {
+		value = extractCommonVersion(value)
 	}
 	runes := []rune(value)
 	if len(runes) > versionLabelCharacters {
 		return string(runes[:versionLabelCharacters])
+	}
+	return value
+}
+
+func extractCommonVersion(value string) string {
+	// Prefer explicit labels so build dates do not mask the tool version.
+	if match := versionLabelPattern.FindStringSubmatch(value); len(match) > 2 {
+		return match[2]
+	}
+	if match := commonVersionPattern.FindStringSubmatch(value); len(match) > 1 {
+		return match[1]
 	}
 	return value
 }

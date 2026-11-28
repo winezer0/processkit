@@ -44,7 +44,16 @@ func TestExtractVersionOutput(t *testing.T) {
 	for _, test := range []struct {
 		name, output, pattern, want string
 	}{
-		{"raw output cleanup", " \x1b[31mversion v3.20.18\x1b[0m\r\n", "", "version v3.20.18"},
+		{"version label extraction", " \x1b[31mversion v3.20.18\x1b[0m\r\n", "", "v3.20.18"},
+		{"OSV output prefers labeled version", "build date 2026.11.28\nosv-scanner version: 2.7.0\nosv-scalibr version: 0.5.3", "", "2.7.0"},
+		{"version with prerelease and build metadata", "Tool version: v3.2.1-rc.1+build.4", "", "v3.2.1-rc.1+build.4"},
+		{"PEP 440 prerelease", "Python version: 3.13.0rc1", "", "3.13.0rc1"},
+		{"development release", "Tool version 2.4.0.dev2", "", "2.4.0.dev2"},
+		{"uppercase prefix", "Tool release V2.4.0", "", "V2.4.0"},
+		{"two components", "Tool release 2.7", "", "2.7"},
+		{"four components", "Tool build 3.4.5.6", "", "3.4.5.6"},
+		{"Go version prefix", "go version go1.25.5 windows/amd64", "", "go1.25.5"},
+		{"raw output fallback", "version unavailable", "", "version unavailable"},
 		{"regex match", "MurphySec version v3.20.18\nbuild 42", `v?[0-9]+(\.[0-9]+)+`, "v3.20.18"},
 		{"regex no match", "version unknown", `v?[0-9]+(\.[0-9]+)+`, ""},
 		{"unicode truncation", strings.Repeat("版本", 11), "", strings.Repeat("版本", 10)},
