@@ -207,11 +207,22 @@ Linux guardian 重新运行宿主可执行文件；包初始化识别首个参�
 
 进程组无法约束主动 `setsid` / `setpgid` 脱离的后代；宿主退出保证也依赖 guardian 或 Job 机制正常工作。本包不提供恶意程序沙箱、跨平台 CPU/内存配额、暂停恢复、自动重启、持久化调度或服务重启后的任务恢复。其他 Unix 使用通用实现，但未纳入当前原生 CI；不声明支持 Windows/Unix 以外的平台。
 
-## v0.1.10 接口与清理契约
+## v0.2.0 接口与清理契约
 
-保留 v0.1.9 的 `Invocation` 公开字段及顺序，管道状态放入内部 `invocationConfig`，旧的按位置或字段名初始化均可编译。现有 `Run`、`Start` 和 `StartStdio` 签名不变，`Runner`、`AsyncRunner` 没有新增必需方法。
+启动配置统一放入 `Invocation`，管道状态仍由内部 `invocationConfig` 管理。现有 `Run`、`Start` 和 `StartStdio` 签名不变，`Runner`、`AsyncRunner` 没有新增必需方法。`Invocation` 增加字段，旧的按位置初始化不再兼容，应使用带字段名的初始化。
 
-新增 `StartWithOptions` 和 `StartStdioWithOptions`，通过独立 `StartOptions` 配置资源限制和 Windows 隐藏窗口。`ResourceLimits` 在 Windows Job 创建子进程前配置整棵树的 CPU 百分比和提交内存上限；其他平台请求硬限制时返回 `ErrResourceLimitsUnsupported`。`Handle.ResourceUsage` 保留 Job 峰值提交内存；`UserTime`、`SystemTime` 仅表示 Windows 根进程的最终 CPU 时间，其他平台返回零值，避免将 Linux guardian 的时间误报为业务进程时间。
+资源限制通过 `Invocation.Limits` 配置，Windows 隐藏窗口通过 `Invocation.HideWindow` 配置。v0.1.10 的两个平行启动入口及独立启动配置类型已删除，调用方应迁移到 `Start` 或 `StartStdio`。`RunOptions` 继续独立表达活动检测与空闲终止策略，不重复存入 `Invocation`。`ResourceLimits` 在 Windows Job 创建子进程前配置整棵树的 CPU 百分比和提交内存上限；其他平台请求硬限制时返回 `ErrResourceLimitsUnsupported`。`Handle.ResourceUsage` 保留 Job 峰值提交内存；`UserTime`、`SystemTime` 仅表示 Windows 根进程的最终 CPU 时间，其他平台返回零值，避免将 Linux guardian 的时间误报为业务进程时间。
+
+```go
+handle, err := processrunner.Start(ctx, processrunner.Invocation{
+    Binary: binary,
+    Args: arguments,
+    HideWindow: true,
+    Limits: processrunner.ResourceLimits{CPUPercent: 25, MemoryCommitBytes: 512 << 20},
+}, processrunner.RunOptions{})
+```
+
+上例硬限制仅适用于 Windows；所有权和有界清理语义仍由同一个 Handle 提供。
 
 强制停止后的退出确认及启动失败回滚等待均有界。未确认退出时返回 `ErrExitUnconfirmed`，后台等待者继续回收退出状态，`CleanupError` 不会报告成功。`Done` 表示清理尝试结束，必须结合清理错误判断结果。用户提供的 Writer/Detector 仍须遵守非阻塞约定。
 

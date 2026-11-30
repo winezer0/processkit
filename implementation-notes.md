@@ -28,3 +28,11 @@
 - Moved the native Job policy assertions from CodeIndex into TestResourceLimitsApplyCommitAndCPU. Existing CodeIndex CPU/memory enforcement and descendant-cancellation regressions remain intact.
 - Windows processrunner package race tests pass at 82.8% coverage. Linux/Darwin/FreeBSD cross-builds pass; no new native Unix guarantees are claimed.
 - Release candidate v0.1.10 is selected by local consumers with explicit adjacent replacements. Remote publishing and remote CI are separate from local validation.
+
+
+## 2026-11-30 processkit v0.2.0 API consolidation
+
+- Invocation owns Limits and HideWindow. Run, Start and StartStdio retain distinct execution contracts and share one internal lifecycle implementation. Removed the parallel startup entry points and their redundant options type; no compatibility shims remain.
+- This supersedes the v0.1.10 positional-layout compatibility decision. Keyed Invocation literals are required when migrating positional literals; Runner and AsyncRunner method sets remain unchanged. Resource enforcement, fail-closed Windows Job creation, bounded cleanup and platform guarantees are unchanged.
+- Parser, Semantic, CodeIndex and MGSAST require v0.2.0 with the existing adjacent-source replacements. API growth rules are recorded in the workspace AGENTS.common.md.
+- Verification: go test ./processrunner -race -count=1 -cover -timeout=180s PASS (83.4%); go test ./processrunner -race -run TestInvocation -count=1 -timeout=60s PASS after final contract-test cleanup. go vet ./processrunner PASS. Linux/Darwin/FreeBSD amd64 cross-builds PASS; native Unix runtime checks are not claimed.

@@ -13,7 +13,7 @@ import (
 const invalidResourceLimitsMessage = "invalid Windows job resource limits"
 
 // configure applies resource policy before CreateProcess can execute child code.
-func (tree *processTree) configure(options StartOptions) error {
+func (tree *processTree) configure(options Invocation) error {
 	limits := options.Limits
 	if limits.CPUPercent > 100 || limits.MemoryCommitBytes > uint64(^uintptr(0)) {
 		return errors.New(invalidResourceLimitsMessage)

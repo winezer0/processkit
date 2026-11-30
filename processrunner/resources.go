@@ -1,7 +1,6 @@
 package processrunner
 
 import (
-	"context"
 	"errors"
 	"os"
 	"time"
@@ -18,13 +17,6 @@ type ResourceLimits struct {
 	MemoryCommitBytes uint64
 }
 
-// StartOptions extends execution without changing the original public value types.
-type StartOptions struct {
-	RunOptions RunOptions
-	Limits     ResourceLimits
-	HideWindow bool
-}
-
 // ResourceUsage reports Windows kernel accounting; other platforms return zero values.
 type ResourceUsage struct {
 	PeakJobCommitBytes uint64
@@ -33,16 +25,10 @@ type ResourceUsage struct {
 	SystemTime time.Duration
 }
 
-// invocationConfig keeps transport state out of the source-compatible Invocation.
+// invocationConfig keeps Handle-owned transport state private.
 type invocationConfig struct {
 	Invocation
-	stdin    *os.File
-	stdout   *os.File
-	stdio    *Stdio
-	settings StartOptions
-}
-
-// StartWithOptions starts an owned process with optional platform resource limits.
-func StartWithOptions(ctx context.Context, invocation Invocation, options StartOptions) (*Handle, error) {
-	return start(ctx, invocationConfig{Invocation: invocation, settings: options}, options.RunOptions, true)
+	stdin  *os.File
+	stdout *os.File
+	stdio  *Stdio
 }

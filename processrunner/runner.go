@@ -92,6 +92,10 @@ type Invocation struct {
 	CaptureBytes          int
 	LogBytes              int
 	RequireCompleteOutput bool
+	// Limits is enforced before execution; unsupported hard limits fail startup.
+	Limits ResourceLimits
+	// HideWindow suppresses the Windows console and has no effect on Unix.
+	HideWindow bool
 }
 
 // Snapshot describes one execution without exposing arguments or environment values.
@@ -255,7 +259,7 @@ func start(ctx context.Context, invocation invocationConfig, options RunOptions,
 		state.finish(StateFailed, -1)
 		return nil, errors.Join(err, logs.close())
 	}
-	if err := tree.configure(invocation.settings); err != nil {
+	if err := tree.configure(invocation.Invocation); err != nil {
 		logs.pipes.closeFiles()
 		state.finish(StateFailed, -1)
 		return nil, errors.Join(err, tree.close(), logs.close())

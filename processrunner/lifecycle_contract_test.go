@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-// TestInvocationLayout protects the original exported positional layout.
+// TestInvocationLayout verifies configuration uses public keyed fields.
 func TestInvocationLayout(t *testing.T) {
-	value := Invocation{nil, nil, "", "go", []string{"version"}, "", nil, 0, 0, false}
+	value := Invocation{Binary: "go", Args: []string{"version"}, HideWindow: true,
+		Limits: ResourceLimits{CPUPercent: 25}}
 	if value.Binary != "go" {
 		t.Fatal(value)
 	}
@@ -20,6 +21,48 @@ func TestInvocationLayout(t *testing.T) {
 		if !typeInfo.Field(i).IsExported() {
 			t.Fatalf("private field added: %s", typeInfo.Field(i).Name)
 		}
+	}
+}
+
+// TestInvocationLimitsReachEveryEntry verifies policy cannot be bypassed by entry choice.
+func TestInvocationLimitsReachEveryEntry(t *testing.T) {
+	invocation := Invocation{Binary: "go", Args: []string{"version"},
+		Limits: ResourceLimits{CPUPercent: 101}, HideWindow: true}
+	for _, entry := range []struct {
+		name string
+		run  func(*testing.T) error
+	}{
+		{"Run", func(t *testing.T) error {
+			_, err := Run(t.Context(), invocation, RunOptions{})
+			return err
+		}},
+		{"Start", func(t *testing.T) error {
+			handle, err := Start(t.Context(), invocation, RunOptions{})
+			if handle != nil {
+				handle.Stop()
+				_, waitErr := handle.Wait(context.Background())
+				t.Fatalf("invalid policy started a process: %v", waitErr)
+			}
+			return err
+		}},
+		{"StartStdio", func(t *testing.T) error {
+			handle, streams, err := StartStdio(t.Context(), invocation)
+			if handle != nil {
+				handle.Stop()
+				_, waitErr := handle.Wait(context.Background())
+				t.Fatalf("invalid policy started a process: %v", waitErr)
+			}
+			if streams != nil {
+				t.Fatal("failed startup returned streams")
+			}
+			return err
+		}},
+	} {
+		t.Run(entry.name, func(t *testing.T) {
+			if err := entry.run(t); err == nil {
+				t.Fatal("invalid resource policy accepted")
+			}
+		})
 	}
 }
 

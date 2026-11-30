@@ -5,7 +5,7 @@ package processrunner
 import "os"
 
 // configure rejects limits that cannot be enforced on this platform.
-func (*processTree) configure(options StartOptions) error {
+func (*processTree) configure(options Invocation) error {
 	if options.Limits.CPUPercent != 0 || options.Limits.MemoryCommitBytes != 0 {
 		return ErrResourceLimitsUnsupported
 	}

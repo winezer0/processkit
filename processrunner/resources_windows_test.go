@@ -15,7 +15,7 @@ func TestResourceLimitsApplyCommitAndCPU(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.CloseHandle(job)
-	options := StartOptions{Limits: ResourceLimits{CPUPercent: 25, MemoryCommitBytes: 3 << 30}}
+	options := Invocation{Limits: ResourceLimits{CPUPercent: 25, MemoryCommitBytes: 3 << 30}}
 	if err := (&processTree{job: job}).configure(options); err != nil {
 		t.Fatal(err)
 	}

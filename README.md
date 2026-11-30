@@ -2,6 +2,8 @@
 
 `processkit` 是 Go 工具库，提供配置校验、路径解析、变量展开和受控的外部进程执行能力。项目要求 Go 1.25.5 或更高版本。
 
+当前版本为 `v0.2.0`。进程启动配置统一使用 `processrunner.Invocation`；相比 v0.1.10 删除了平行启动入口，并增加 `Limits`、`HideWindow` 字段。升级时请迁移旧入口并使用带字段名的结构体初始化，详见 [processrunner 接口契约](processrunner/README.md#v020-接口与清理契约)。
+
 ## 包
 
 | 包 | 用途 | 文档 |
