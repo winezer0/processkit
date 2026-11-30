@@ -80,9 +80,6 @@ var ErrOutputLimit = errors.New("process output exceeds capture limit")
 
 // Invocation configures direct execution without shell interpolation.
 type Invocation struct {
-	stdin  *os.File
-	stdout *os.File
-	stdio  *Stdio
 	// Stdout and Stderr receive raw, uncapped output before redaction. The caller
 	// owns these writers until Done closes. Shared writers must be concurrency-safe.
 	Stdout                io.Writer `json:"-"`
@@ -160,10 +157,10 @@ func Start(ctx context.Context, invocation Invocation, options RunOptions) (*Han
 
 // Start returns only after the process has entered its owned process tree.
 func (ProcessRunner) Start(ctx context.Context, invocation Invocation, options RunOptions) (*Handle, error) {
-	return start(ctx, invocation, options, true)
+	return start(ctx, invocationConfig{Invocation: invocation}, options, true)
 }
 
-func start(ctx context.Context, invocation Invocation, options RunOptions, repairPermissions bool) (*Handle, error) {
+func start(ctx context.Context, invocation invocationConfig, options RunOptions, repairPermissions bool) (*Handle, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -252,16 +249,21 @@ func start(ctx context.Context, invocation Invocation, options RunOptions, repai
 	if invocation.stdout != nil {
 		command.Stdout = invocation.stdout
 	}
-	tree, err := newProcessTree(command, invocation)
+	tree, err := newProcessTree(command, invocation.Invocation)
 	if err != nil {
 		logs.pipes.closeFiles()
 		state.finish(StateFailed, -1)
 		return nil, errors.Join(err, logs.close())
 	}
+	if err := tree.configure(invocation.settings); err != nil {
+		logs.pipes.closeFiles()
+		state.finish(StateFailed, -1)
+		return nil, errors.Join(err, tree.close(), logs.close())
+	}
 	if err = tree.start(command); err != nil {
 		if command.Process != nil {
 			// Native startup can fail while releasing setup handles after creation.
-			err = errors.Join(err, tree.forceTerminate(command), waitCommand(command), tree.cleanup(command))
+			err = errors.Join(err, tree.forceTerminate(command), waitCommandBounded(command), tree.cleanup(command))
 		}
 		logs.pipes.closeFiles()
 		closeErr := tree.close()
@@ -279,7 +281,7 @@ func start(ctx context.Context, invocation Invocation, options RunOptions, repai
 		return nil, abortStart(command, tree, logs, state, err)
 	}
 	runCtx, cancel := context.WithCancelCause(ctx)
-	handle := &Handle{state: state, cancel: cancel, done: make(chan struct{}), fileStates: initialFileStates}
+	handle := &Handle{state: state, cancel: cancel, done: make(chan struct{}), fileStates: initialFileStates, tree: tree}
 	slog.Debug(managedStartedMessage, "name", invocation.Name, "workspace", invocation.Directory, "pid", state.snapshotCopy().PID, "started_at", startedAt)
 	go handle.waitProcess(runCtx, command, tree, logs, invocation, options)
 	return handle, nil
@@ -288,7 +290,7 @@ func start(ctx context.Context, invocation Invocation, options RunOptions, repai
 // abortStart releases a partially started process before reporting startup failure.
 func abortStart(command *exec.Cmd, tree *processTree, logs *outputLogs, state *execution, cause error) error {
 	stopErr := tree.forceTerminate(command)
-	waitErr := waitCommand(command)
+	waitErr := waitCommandBounded(command)
 	cleanupErr := tree.cleanup(command)
 	closeErr := tree.close()
 	drainErr := logs.pipes.wait(outputDrainTimeout)

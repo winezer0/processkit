@@ -205,7 +205,17 @@ health := processrunner.CheckTools(ctx, []processrunner.Tool{
 
 Linux guardian 重新运行宿主可执行文件；包初始化识别首个参数 `--processrunner-internal-guardian` 并分派内部入口，随后调用 `os.Exit`。该参数和 `PROCESSRUNNER_INTERNAL_INVOCATION` 环境变量保留给内部使用。重新执行也会运行 guardian 入口之前的依赖初始化，需要考虑初始化副作用；无需单独部署 guardian。调用载荷通过 JSON/base64 环境变量传递，大参数/环境会额外占用系统启动空间；内部载荷在传给实际命令前移除。
 
-进程组无法约束主动 `setsid` / `setpgid` 脱离的后代；宿主退出保证也依赖 guardian 或 Job 机制正常工作。本包不提供恶意程序沙箱、CPU/内存配额、暂停恢复、自动重启、持久化调度或服务重启后的任务恢复。其他 Unix 使用通用实现，但未纳入当前原生 CI；不声明支持 Windows/Unix 以外的平台。
+进程组无法约束主动 `setsid` / `setpgid` 脱离的后代；宿主退出保证也依赖 guardian 或 Job 机制正常工作。本包不提供恶意程序沙箱、跨平台 CPU/内存配额、暂停恢复、自动重启、持久化调度或服务重启后的任务恢复。其他 Unix 使用通用实现，但未纳入当前原生 CI；不声明支持 Windows/Unix 以外的平台。
+
+## v0.1.10 接口与清理契约
+
+保留 v0.1.9 的 `Invocation` 公开字段及顺序，管道状态放入内部 `invocationConfig`，旧的按位置或字段名初始化均可编译。现有 `Run`、`Start` 和 `StartStdio` 签名不变，`Runner`、`AsyncRunner` 没有新增必需方法。
+
+新增 `StartWithOptions` 和 `StartStdioWithOptions`，通过独立 `StartOptions` 配置资源限制和 Windows 隐藏窗口。`ResourceLimits` 在 Windows Job 创建子进程前配置整棵树的 CPU 百分比和提交内存上限；其他平台请求硬限制时返回 `ErrResourceLimitsUnsupported`。`Handle.ResourceUsage` 保留 Job 峰值提交内存；`UserTime`、`SystemTime` 仅表示 Windows 根进程的最终 CPU 时间，其他平台返回零值，避免将 Linux guardian 的时间误报为业务进程时间。
+
+强制停止后的退出确认及启动失败回滚等待均有界。未确认退出时返回 `ErrExitUnconfirmed`，后台等待者继续回收退出状态，`CleanupError` 不会报告成功。`Done` 表示清理尝试结束，必须结合清理错误判断结果。用户提供的 Writer/Detector 仍须遵守非阻塞约定。
+
+`Run` 原有的超时结果契约保持不变：通过 `StopReason`/`State` 判断 deadline。需要保持 `os/exec` 错误语义的适配层应合并 context 错误与清理错误。
 
 ## 测试与 CI
 

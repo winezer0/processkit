@@ -19,3 +19,12 @@
 - CI obtains the shared fixture from the independent Vulndemo checkout via PROCESSKIT_LIFECYCLE_FIXTURE. No fixture copy is embedded in processkit. Remote CI is pending publication of the local commits.
 - Startup rollback closes configured Jobs and stdio on failures. Native Windows exit observation closes its own process handle and records release failures; force-termination errors remain separately observable through CleanupError.
 - API release is pending: local Semantic uses the adjacent processkit source through its explicit replace/workspace entry. No tag or remote publish is performed by this task.
+
+## 2026-11-30 lifecycle follow-up review
+
+- Restored the exact v0.1.9 Invocation exported layout. Interactive pipes and StartOptions now live in an internal invocationConfig; old positional literals are covered by a compile-time layout regression. Runner and AsyncRunner keep their original method sets.
+- Added StartWithOptions / StartStdioWithOptions and Windows Job resource policy before native process creation. CPU and committed-memory enforcement remain job-wide; unsupported platforms reject hard limits explicitly. Final peak commit and root CPU times remain queryable after Job closure.
+- Bounded forced-exit and startup rollback waits. ErrExitUnconfirmed survives CleanupError; a background reaper remains if kernel exit cannot yet be observed. Done means the cleanup attempt finished, not unconditional exit confirmation. Windows watcher joins and raw rollback waits are bounded as well.
+- Moved the native Job policy assertions from CodeIndex into TestResourceLimitsApplyCommitAndCPU. Existing CodeIndex CPU/memory enforcement and descendant-cancellation regressions remain intact.
+- Windows processrunner package race tests pass at 82.8% coverage. Linux/Darwin/FreeBSD cross-builds pass; no new native Unix guarantees are claimed.
+- Release candidate v0.1.10 is selected by local consumers with explicit adjacent replacements. Remote publishing and remote CI are separate from local validation.

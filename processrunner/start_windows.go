@@ -82,8 +82,12 @@ func (tree *processTree) start(command *exec.Cmd) (startErr error) {
 	startup.Flags = windows.STARTF_USESTDHANDLES
 	startup.StdInput, startup.StdOutput, startup.StdErr = files[0], files[1], files[2]
 	var process windows.ProcessInformation
+	flags := uint32(windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_UNICODE_ENVIRONMENT)
+	if tree.hideWindow {
+		flags |= windows.CREATE_NO_WINDOW
+	}
 	err = windows.CreateProcess(application, line, nil, nil, true,
-		windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT,
+		flags,
 		&environment[0], directory, &startup.StartupInfo, &process)
 	runtime.KeepAlive(jobs)
 	if err != nil {
@@ -93,17 +97,20 @@ func (tree *processTree) start(command *exec.Cmd) (startErr error) {
 	owned, findErr := os.FindProcess(int(process.ProcessId))
 	if findErr != nil || threadErr != nil {
 		stopErr := windows.TerminateJobObject(tree.job, processExitCode)
-		_, waitErr := windows.WaitForSingleObject(process.Process, 3000)
+		status, waitErr := windows.WaitForSingleObject(process.Process, 3000)
+		if status == uint32(windows.WAIT_TIMEOUT) {
+			waitErr = errors.Join(waitErr, ErrExitUnconfirmed)
+		}
 		closeErr := windows.CloseHandle(process.Process)
 		if owned != nil {
 			_ = owned.Release()
 		}
-		return errors.Join(findErr, threadErr, stopErr, waitErr, closeErr)
+		return errors.Join(findErr, threadErr, stopErr, waitErr, tree.waitEmpty(), closeErr)
 	}
 	if closeErr := windows.CloseHandle(process.Process); closeErr != nil {
 		stopErr := windows.TerminateJobObject(tree.job, processExitCode)
-		_, waitErr := owned.Wait()
-		return errors.Join(closeErr, stopErr, waitErr)
+		waitErr := waitCommandBounded(&exec.Cmd{Process: owned})
+		return errors.Join(closeErr, stopErr, waitErr, tree.waitEmpty())
 	}
 	command.Process = owned
 	return nil

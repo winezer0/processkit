@@ -203,7 +203,7 @@ func TestRegressionFinalMetadataFailureMarksExecutionFailed(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(parentCtx)
 	defer cancel(context.Canceled)
 	handle := &Handle{state: state, cancel: cancel, done: make(chan struct{})}
-	go handle.waitProcess(ctx, command, tree, logs, invocation, RunOptions{})
+	go handle.waitProcess(ctx, command, tree, logs, invocationConfig{Invocation: invocation}, RunOptions{})
 	// The wait must not share the execution context: waitProcess cancels the
 	// execution context before publishing Done as part of normal finalization.
 	waitCtx, stopWaiting := context.WithTimeout(t.Context(), 20*time.Second)

@@ -36,9 +36,10 @@ type jobAccounting struct {
 }
 
 type processTree struct {
-	job     windows.Handle
-	exited  chan struct{}
-	exitErr error
+	job        windows.Handle
+	exited     chan struct{}
+	exitErr    error
+	hideWindow bool
 }
 
 // newProcessTree prepares a kill-on-close job before the command can execute.
@@ -113,7 +114,11 @@ func (tree *processTree) terminate(*exec.Cmd) error {
 // cleanup stops descendants retained in the job after the direct command exits.
 func (tree *processTree) cleanup(command *exec.Cmd) error {
 	if tree.exited != nil {
-		<-tree.exited
+		select {
+		case <-tree.exited:
+		case <-time.After(processForceTimeout):
+			return ErrExitUnconfirmed
+		}
 		return errors.Join(tree.exitErr, tree.waitEmpty())
 	}
 	return errors.Join(tree.terminate(command), tree.waitEmpty())
@@ -152,7 +157,11 @@ func (tree *processTree) forceTerminate(command *exec.Cmd) error {
 // close releases the job handle and its kill-on-close ownership.
 func (tree *processTree) close() error {
 	if tree.exited != nil {
-		<-tree.exited
+		select {
+		case <-tree.exited:
+		case <-time.After(processForceTimeout):
+			return errors.Join(ErrExitUnconfirmed, windows.CloseHandle(tree.job))
+		}
 	}
 	return windows.CloseHandle(tree.job)
 }

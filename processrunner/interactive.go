@@ -33,6 +33,11 @@ func closeInteractivePipe(file *os.File) error {
 // StartStdio starts interactive stdio under the same tree ownership as Start.
 // Protocol stdout bypasses capture, redaction and output callbacks.
 func StartStdio(ctx context.Context, invocation Invocation) (*Handle, *Stdio, error) {
+	return StartStdioWithOptions(ctx, invocation, StartOptions{})
+}
+
+// StartStdioWithOptions combines interactive streams and enforced tree limits.
+func StartStdioWithOptions(ctx context.Context, invocation Invocation, options StartOptions) (*Handle, *Stdio, error) {
 	input, writer, err := os.Pipe()
 	if err != nil {
 		return nil, nil, err
@@ -41,10 +46,10 @@ func StartStdio(ctx context.Context, invocation Invocation) (*Handle, *Stdio, er
 	if err != nil {
 		return nil, nil, errors.Join(err, input.Close(), writer.Close())
 	}
-	invocation.stdin, invocation.stdout = input, output
+	config := invocationConfig{Invocation: invocation, stdin: input, stdout: output, settings: options}
 	streams := &Stdio{Stdin: writer, Stdout: reader}
-	invocation.stdio = streams
-	handle, err := Start(ctx, invocation, RunOptions{})
+	config.stdio = streams
+	handle, err := start(ctx, config, options.RunOptions, true)
 	closeErr := errors.Join(input.Close(), output.Close())
 	if err != nil {
 		return nil, nil, errors.Join(err, closeErr, writer.Close(), reader.Close())
