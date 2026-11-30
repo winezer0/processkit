@@ -55,6 +55,9 @@ jobs:
         run: go test ./processrunner -race -count=1 -cover -timeout=5m
       - name: Vet lifecycle package
         run: go vet ./processrunner
+      - name: Repeat Darwin zombie-group regression
+        if: runner.os == 'macOS'
+        run: go test ./processrunner -race -run '^TestDarwin' -count=5 -timeout=2m
       - name: Verify independently downloaded module
         if: inputs.verify_consumer
         working-directory: .fixtures/vulndemo/others/processkit-consumer

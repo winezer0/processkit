@@ -30,9 +30,9 @@ func (tree *processTree) terminate(*exec.Cmd) error {
 	if tree.processGroupID == 0 {
 		return nil
 	}
-	err := syscall.Kill(-tree.processGroupID, syscall.SIGKILL)
-	if errors.Is(err, syscall.ESRCH) {
-		return nil
+	exited, err := stopProcessGroup(tree.processGroupID)
+	if exited {
+		tree.processGroupID = 0
 	}
 	return err
 }
