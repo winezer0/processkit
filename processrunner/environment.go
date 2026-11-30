@@ -7,6 +7,25 @@ import (
 	"strings"
 )
 
+// ParseEnvironment validates KEY=VALUE overrides with platform name comparison.
+func ParseEnvironment(entries []string) (map[string]string, error) {
+	values := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		name, value, ok := strings.Cut(entry, "=")
+		if !ok {
+			return nil, fmt.Errorf("invalid process environment variable %q", name)
+		}
+		if runtime.GOOS == "windows" {
+			name = strings.ToUpper(name)
+		}
+		values[name] = value
+	}
+	if err := validateEnvironment(values); err != nil {
+		return nil, err
+	}
+	return values, nil
+}
+
 func cloneStringMap(values map[string]string) map[string]string {
 	if len(values) == 0 {
 		return nil

@@ -17,9 +17,16 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      PROCESSKIT_LIFECYCLE_FIXTURE: ${{ github.workspace }}/.fixtures/vulndemo/others/process-lifecycle/main.go
     steps:
       - name: Check out source
         uses: actions/checkout@v7
+      - name: Check out lifecycle fixtures
+        uses: actions/checkout@v7
+        with:
+          repository: winezer0/vulndemo
+          path: .fixtures/vulndemo
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
@@ -33,9 +40,16 @@ jobs:
   race:
     name: Race detector (Linux)
     runs-on: ubuntu-latest
+    env:
+      PROCESSKIT_LIFECYCLE_FIXTURE: ${{ github.workspace }}/.fixtures/vulndemo/others/process-lifecycle/main.go
     steps:
       - name: Check out source
         uses: actions/checkout@v7
+      - name: Check out lifecycle fixtures
+        uses: actions/checkout@v7
+        with:
+          repository: winezer0/vulndemo
+          path: .fixtures/vulndemo
       - name: Set up Go
         uses: actions/setup-go@v7
         with:

@@ -110,12 +110,14 @@ func (tree *processTree) forceTerminate(command *exec.Cmd) error {
 }
 
 // close releases pipe handles retained by the owner process.
-func (tree *processTree) close() {
+func (tree *processTree) close() error {
+	var closeErr error
 	for _, file := range []*os.File{tree.controlRead, tree.controlWrite, tree.statusRead, tree.statusWrite} {
 		if file != nil {
-			_ = file.Close()
+			closeErr = errors.Join(closeErr, file.Close())
 		}
 	}
+	return closeErr
 }
 
 // cleanup avoids signaling a recycled group ID after the guardian has reaped it.

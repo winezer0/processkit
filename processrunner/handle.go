@@ -3,6 +3,7 @@ package processrunner
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os/exec"
 	"time"
 )
@@ -14,6 +15,7 @@ type Handle struct {
 	cancel     context.CancelCauseFunc
 	done       chan struct{}
 	err        error
+	cleanupErr error
 	fileStates []fileSnapshot
 }
 
@@ -26,6 +28,12 @@ func (handle *Handle) Stop() { handle.cancel(context.Canceled) }
 
 // Done closes after process cleanup, output draining, and log closure have completed.
 func (handle *Handle) Done() <-chan struct{} { return handle.done }
+
+// CleanupError reports cleanup failures after Done closes, excluding requested cancellation.
+func (handle *Handle) CleanupError() error {
+	<-handle.done
+	return handle.cleanupErr
+}
 
 // Wait returns an independent final result and may be called by multiple waiters.
 // Canceling the wait context does not stop the process; use Stop for that.
@@ -48,7 +56,7 @@ func (handle *Handle) waitProcess(ctx context.Context, command *exec.Cmd, tree *
 	defer close(handle.done)
 	defer handle.cancel(context.Canceled)
 	done := make(chan error, 1)
-	go func() { done <- command.Wait() }()
+	go func() { done <- waitCommand(command) }()
 	var err error
 	reason := StopExited
 	var ticker *time.Ticker
@@ -70,21 +78,26 @@ func (handle *Handle) waitProcess(ctx context.Context, command *exec.Cmd, tree *
 			goto processStopped
 		case err = <-logs.pipes.failures():
 			stopErr := tree.terminate(command)
+			handle.cleanupErr = errors.Join(handle.cleanupErr, stopErr)
 			select {
 			case waitErr := <-done:
 				err = errors.Join(err, waitErr, stopErr)
 			case <-time.After(processStopTimeout):
-				err = errors.Join(err, stopErr, tree.forceTerminate(command), <-done)
+				forceErr := tree.forceTerminate(command)
+				handle.cleanupErr = errors.Join(handle.cleanupErr, forceErr)
+				err = errors.Join(err, stopErr, forceErr, <-done)
 			}
 			goto processStopped
 		case <-ctx.Done():
 			cause := context.Cause(ctx)
 			reason = stopReasonFor(cause)
 			stopErr := tree.terminate(command)
+			handle.cleanupErr = errors.Join(handle.cleanupErr, stopErr)
 			select {
 			case <-done:
 			case <-time.After(processStopTimeout):
 				stopErr = errors.Join(stopErr, tree.forceTerminate(command))
+				handle.cleanupErr = errors.Join(handle.cleanupErr, stopErr)
 				<-done
 			}
 			if reason == StopIdle || reason == StopDeadline {
@@ -99,11 +112,14 @@ func (handle *Handle) waitProcess(ctx context.Context, command *exec.Cmd, tree *
 				fileStates = currentFiles
 				if activityErr := handle.state.recordActivity(time.Now().UTC(), false, ActivityResultFiles, true); activityErr != nil {
 					stopErr := tree.terminate(command)
+					handle.cleanupErr = errors.Join(handle.cleanupErr, stopErr)
 					select {
 					case waitErr := <-done:
 						err = errors.Join(activityErr, waitErr, stopErr)
 					case <-time.After(processStopTimeout):
-						err = errors.Join(activityErr, stopErr, tree.forceTerminate(command), <-done)
+						forceErr := tree.forceTerminate(command)
+						handle.cleanupErr = errors.Join(handle.cleanupErr, forceErr)
+						err = errors.Join(activityErr, stopErr, forceErr, <-done)
 					}
 					goto processStopped
 				}
@@ -116,9 +132,11 @@ func (handle *Handle) waitProcess(ctx context.Context, command *exec.Cmd, tree *
 
 processStopped:
 	// Linux guardian already cleaned the group before reaping its reserved PID.
-	err = errors.Join(err, tree.cleanup(command))
-	tree.close()
-	err = errors.Join(err, logs.pipes.wait(outputDrainTimeout), logs.flush())
+	handle.cleanupErr = errors.Join(handle.cleanupErr, tree.cleanup(command), tree.close())
+	err = errors.Join(err, handle.cleanupErr)
+	drainErr := errors.Join(logs.pipes.wait(outputDrainTimeout), logs.flush(), invocation.stdio.close())
+	handle.cleanupErr = errors.Join(handle.cleanupErr, drainErr)
+	err = errors.Join(err, drainErr)
 	// Preserve external cancellation if it arrived while cleanup was finishing.
 	if reason == StopExited && ctx.Err() != nil {
 		cause := context.Cause(ctx)
@@ -137,9 +155,12 @@ processStopped:
 	} else if reason == StopCanceled {
 		status = StateCanceled
 	}
-	handle.state.finish(status, command.ProcessState.ExitCode())
+	handle.state.finish(status, commandExitCode(command))
 	handle.state.setStopReason(reason)
-	handle.err = errors.Join(err, logs.close())
+	closeErr := logs.close()
+	handle.cleanupErr = errors.Join(handle.cleanupErr, closeErr)
+	handle.err = errors.Join(err, closeErr)
+	slog.Debug(managedCleanupMessage, "name", invocation.Name, "workspace", invocation.Directory, "pid", handle.state.snapshotCopy().PID, "reason", reason, "elapsed", time.Since(handle.state.snapshotCopy().StartedAt), "cleanup_error", handle.cleanupErr)
 	finalStatus := executionStatus(handle.err)
 	if reason == StopDeadline {
 		finalStatus = StateTimedOut
@@ -147,7 +168,7 @@ processStopped:
 		finalStatus = StateCanceled
 	}
 	if finalStatus != status {
-		handle.state.finish(finalStatus, command.ProcessState.ExitCode())
+		handle.state.finish(finalStatus, commandExitCode(command))
 		handle.state.setStopReason(reason)
 	}
 }
@@ -164,4 +185,12 @@ func executionStatus(err error) string {
 		return StateFailed
 	}
 	return StateSuccess
+}
+
+// commandExitCode preserves an unknown exit status if the kernel wait failed.
+func commandExitCode(command *exec.Cmd) int {
+	if command.ProcessState == nil {
+		return -1
+	}
+	return command.ProcessState.ExitCode()
 }

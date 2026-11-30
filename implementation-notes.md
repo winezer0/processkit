@@ -1,0 +1,21 @@
+
+# Implementation notes
+
+## 2026-11-30 Interactive process-tree ownership
+
+- StartStdio returns raw stdin/stdout pipes plus the same lifecycle Handle used by bounded commands. The Handle closes interactive endpoints before Done. Linux forwards stdin through the existing guardian; protocol stdout bypasses log capture and redaction.
+- Windows replaces suspended creation / post-start assignment / thread enumeration with native CreateProcess and PROC_THREAD_ATTRIBUTE_JOB_LIST. This requires Windows 10 / Server 2016 or later and fails closed if attributes or jobs cannot be configured. The Job handle is noninheritable; only duplicated stdio handles enter the explicit inherited-handle list.
+- Wait is still executed exactly once, shared by all Handle waiters. Native Windows process waits set command exit state directly rather than calling exec.Cmd.Wait for a command not started through Cmd.Start.
+- Windows cleanup polls Job accounting until active-process count reaches zero, with a bounded error on failure. Kill-on-close remains the owner-death safeguard, including nested owned Jobs.
+- CleanupError distinguishes requested cancellation from independent termination, drain, job and log-release failures. Callers must observe Done/Wait before treating cleanup as complete.
+- Linux retains the guardian/process-group contract; other Unix systems retain process-group cleanup and do not acquire Windows-style owner-death guarantees. Detached/session-escaping descendants are outside those existing Unix guarantees.
+- Windows rollback regressions inject job creation and configuration failures, verify configured handle rollback, and ensure invalid job association never launches a command.
+- Verification results and platform limits are recorded below.
+
+### Verification and limits
+
+- Windows processrunner targeted package tests, race and vet pass. Final coverage is 84.7% after adding setup-handle release failure propagation and rollback (the earlier run was 86.1%). The Semantic lifecycle suite independently exercises nested Jobs, abruptly killed owners, launcher-first exit, ignored shutdown and raw protocol stdio through this API.
+- Linux, Darwin and FreeBSD processrunner cross-builds pass with CGO disabled. This does not validate native Unix timing or kernel behavior; existing Unix ownership limits are unchanged.
+- CI obtains the shared fixture from the independent Vulndemo checkout via PROCESSKIT_LIFECYCLE_FIXTURE. No fixture copy is embedded in processkit. Remote CI is pending publication of the local commits.
+- Startup rollback closes configured Jobs and stdio on failures. Native Windows exit observation closes its own process handle and records release failures; force-termination errors remain separately observable through CleanupError.
+- API release is pending: local Semantic uses the adjacent processkit source through its explicit replace/workspace entry. No tag or remote publish is performed by this task.

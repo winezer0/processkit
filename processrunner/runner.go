@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"sync"
@@ -12,16 +13,18 @@ import (
 )
 
 const (
-	DefaultCaptureBytes = 1 << 20
-	DefaultLogBytes     = 8 << 20
-	processStopTimeout  = 8 * time.Second
-	processForceTimeout = 3 * time.Second
-	StateStarting       = "starting"
-	StateRunning        = "running"
-	StateSuccess        = "success"
-	StateFailed         = "failed"
-	StateCanceled       = "canceled"
-	StateTimedOut       = "timed_out"
+	managedStartedMessage = "managed process started"
+	managedCleanupMessage = "managed process cleanup completed"
+	DefaultCaptureBytes   = 1 << 20
+	DefaultLogBytes       = 8 << 20
+	processStopTimeout    = 8 * time.Second
+	processForceTimeout   = 3 * time.Second
+	StateStarting         = "starting"
+	StateRunning          = "running"
+	StateSuccess          = "success"
+	StateFailed           = "failed"
+	StateCanceled         = "canceled"
+	StateTimedOut         = "timed_out"
 )
 
 // StopReason describes what caused a process execution to finish.
@@ -77,6 +80,9 @@ var ErrOutputLimit = errors.New("process output exceeds capture limit")
 
 // Invocation configures direct execution without shell interpolation.
 type Invocation struct {
+	stdin  *os.File
+	stdout *os.File
+	stdio  *Stdio
 	// Stdout and Stderr receive raw, uncapped output before redaction. The caller
 	// owns these writers until Done closes. Shared writers must be concurrency-safe.
 	Stdout                io.Writer `json:"-"`
@@ -233,6 +239,9 @@ func start(ctx context.Context, invocation Invocation, options RunOptions, repai
 		}
 	}
 	command := exec.Command(invocation.Binary, invocation.Args...)
+	if invocation.stdin != nil {
+		command.Stdin = invocation.stdin
+	}
 	command.Dir = invocation.Directory
 	command.Env = mergeEnvironment(os.Environ(), invocation.Environment)
 	logs.pipes, err = newCommandOutput(command)
@@ -240,17 +249,24 @@ func start(ctx context.Context, invocation Invocation, options RunOptions, repai
 		state.finish(StateFailed, -1)
 		return nil, errors.Join(err, logs.close())
 	}
+	if invocation.stdout != nil {
+		command.Stdout = invocation.stdout
+	}
 	tree, err := newProcessTree(command, invocation)
 	if err != nil {
 		logs.pipes.closeFiles()
 		state.finish(StateFailed, -1)
 		return nil, errors.Join(err, logs.close())
 	}
-	if err = command.Start(); err != nil {
+	if err = tree.start(command); err != nil {
+		if command.Process != nil {
+			// Native startup can fail while releasing setup handles after creation.
+			err = errors.Join(err, tree.forceTerminate(command), waitCommand(command), tree.cleanup(command))
+		}
 		logs.pipes.closeFiles()
-		tree.close()
+		closeErr := tree.close()
 		state.finish(StateFailed, -1)
-		return nil, errors.Join(err, logs.close())
+		return nil, errors.Join(err, closeErr, logs.close())
 	}
 	logs.pipes.start(logs)
 	if err = tree.attach(command); err != nil {
@@ -264,6 +280,7 @@ func start(ctx context.Context, invocation Invocation, options RunOptions, repai
 	}
 	runCtx, cancel := context.WithCancelCause(ctx)
 	handle := &Handle{state: state, cancel: cancel, done: make(chan struct{}), fileStates: initialFileStates}
+	slog.Debug(managedStartedMessage, "name", invocation.Name, "workspace", invocation.Directory, "pid", state.snapshotCopy().PID, "started_at", startedAt)
 	go handle.waitProcess(runCtx, command, tree, logs, invocation, options)
 	return handle, nil
 }
@@ -271,12 +288,12 @@ func start(ctx context.Context, invocation Invocation, options RunOptions, repai
 // abortStart releases a partially started process before reporting startup failure.
 func abortStart(command *exec.Cmd, tree *processTree, logs *outputLogs, state *execution, cause error) error {
 	stopErr := tree.forceTerminate(command)
-	waitErr := command.Wait()
+	waitErr := waitCommand(command)
 	cleanupErr := tree.cleanup(command)
-	tree.close()
+	closeErr := tree.close()
 	drainErr := logs.pipes.wait(outputDrainTimeout)
 	state.finish(StateFailed, -1)
-	return errors.Join(cause, stopErr, waitErr, cleanupErr, drainErr, logs.close())
+	return errors.Join(cause, stopErr, waitErr, cleanupErr, closeErr, drainErr, logs.close())
 }
 
 type execution struct {

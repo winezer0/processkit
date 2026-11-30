@@ -81,6 +81,7 @@ func executeGuardian(invocation Invocation, pipes guardianPipes) int {
 	command.Dir = invocation.Directory
 	command.Env = guardianEnvironment(invocation)
 	command.Stdout = pipes.stdout
+	command.Stdin = os.Stdin
 	command.Stderr = pipes.stderr
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
 	if err := command.Start(); err != nil {

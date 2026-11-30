@@ -48,8 +48,8 @@ func (tree *processTree) forceTerminate(command *exec.Cmd) error {
 }
 
 // close performs best-effort final cleanup of the owned process group.
-func (tree *processTree) close() {
-	_ = tree.terminate(nil)
+func (tree *processTree) close() error {
+	return tree.terminate(nil)
 }
 
 // cleanup stops remaining descendants in the command's process group.

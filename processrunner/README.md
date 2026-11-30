@@ -199,7 +199,7 @@ health := processrunner.CheckTools(ctx, []processrunner.Tool{
 
 | 平台 | 取消及正常退出后的后代清理 | 宿主意外退出 |
 | --- | --- | --- |
-| Windows | 创建挂起进程，先加入 Job Object 再恢复；终止受控 Job 内后代 | 最后一个 Job 句柄关闭时触发 kill-on-close |
+| Windows 10 / Server 2016 及以上 | 原生 CreateProcess 使用 JOB_LIST 创建属性，在子进程执行前加入独占 Job；终止后等待 Job 活动进程数归零 | 最后一个 Job 句柄关闭时触发 kill-on-close |
 | Linux | guardian 管理独立进程组；取消先 SIGTERM，宽限期后 SIGKILL；正常退出后清理组内后代 | 所有权管道断开后 guardian 清理进程组 |
 | macOS / 其他 Unix | 独立进程组，取消或正常退出后以 SIGKILL 清理组内后代 | 无宿主异常退出后的自动清理保证 |
 
@@ -208,6 +208,10 @@ Linux guardian 重新运行宿主可执行文件；包初始化识别首个参�
 进程组无法约束主动 `setsid` / `setpgid` 脱离的后代；宿主退出保证也依赖 guardian 或 Job 机制正常工作。本包不提供恶意程序沙箱、CPU/内存配额、暂停恢复、自动重启、持久化调度或服务重启后的任务恢复。其他 Unix 使用通用实现，但未纳入当前原生 CI；不声明支持 Windows/Unix 以外的平台。
 
 ## 测试与 CI
+
+交互式协议使用 `StartStdio(ctx, invocation)`：返回的 `Stdio.Stdin`、`Stdio.Stdout` 是原始文件管道，由同一个 `Handle` 管理。协议 stdout 不进入有限输出捕获、日志脱敏或 Writer 回调；stderr 仍使用普通输出处理。调用方读写协议后，应调用 `Stop` 并等待 `Wait`/`Done`；正常退出也会清理后代和管道。`CleanupError` 在完成后区分取消请求与实际清理失败。`Wait` 的 context 超时仅停止等待，不能据此认为进程已退出。
+
+交互式回归从 `PROCESSKIT_LIFECYCLE_FIXTURE` 指定的 Vulndemo Go 源码构建 fixture；本地默认明确引用相邻 `../../mgcodesec/vulndemo/others/process-lifecycle/main.go`。CI 会检出独立 Vulndemo 仓库并设置该路径；Vulndemo 新 fixture 发布前，远程 CI 尚不能验证此集成。
 
 [GitHub Actions 工作流](.github/workflows/test.yml) 在 push、pull request 和手动触发时运行，使用 `go.mod` 指定的工具链，执行依赖校验、`go vet`、完整测试和覆盖率上传。
 
