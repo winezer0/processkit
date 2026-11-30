@@ -11,6 +11,31 @@ import (
 	"time"
 )
 
+// TestIdleUsesMonotonicClock separates deadline accounting from wall-clock metadata.
+func TestIdleUsesMonotonicClock(t *testing.T) {
+	now := time.Now()
+	for _, shift := range []time.Duration{-time.Hour, time.Hour} {
+		t.Run(shift.String(), func(t *testing.T) {
+			state := &execution{startedAt: now, snapshot: Snapshot{StartedAt: now.Add(shift).UTC()},
+				activityTimes: map[ActivitySource]time.Time{ActivityResultFiles: now}}
+			options := RunOptions{IdleTimeout: time.Second, StartupGrace: time.Second,
+				IdleSources: []ActivitySource{ActivityResultFiles}}
+			if state.idleFor(options, now.Add(1500*time.Millisecond)) {
+				t.Fatal("stopped before startup grace and idle budget expired")
+			}
+			if !state.idleFor(options, now.Add(3*time.Second)) {
+				t.Fatal("wall-clock metadata prevented idle expiration")
+			}
+			if err := state.recordActivity(now.Add(3*time.Second), false, ActivityResultFiles, true); err != nil {
+				t.Fatal(err)
+			}
+			if state.idleFor(options, now.Add(3500*time.Millisecond)) {
+				t.Fatal("recent file activity did not reset the monotonic idle window")
+			}
+		})
+	}
+}
+
 func TestStopOnIdleIsOptIn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
 	defer cancel()

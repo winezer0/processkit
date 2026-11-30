@@ -207,7 +207,7 @@ Linux guardian 重新运行宿主可执行文件；包初始化识别首个参�
 
 进程组无法约束主动 `setsid` / `setpgid` 脱离的后代；宿主退出保证也依赖 guardian 或 Job 机制正常工作。本包不提供恶意程序沙箱、跨平台 CPU/内存配额、暂停恢复、自动重启、持久化调度或服务重启后的任务恢复。其他 Unix 使用通用实现，但未纳入当前原生 CI；不声明支持 Windows/Unix 以外的平台。
 
-## v0.2.0 接口与清理契约
+## v0.2.1 接口与清理契约
 
 启动配置统一放入 `Invocation`，管道状态仍由内部 `invocationConfig` 管理。现有 `Run`、`Start` 和 `StartStdio` 签名不变，`Runner`、`AsyncRunner` 没有新增必需方法。`Invocation` 增加字段，旧的按位置初始化不再兼容，应使用带字段名的初始化。
 
@@ -222,7 +222,7 @@ handle, err := processrunner.Start(ctx, processrunner.Invocation{
 }, processrunner.RunOptions{})
 ```
 
-上例硬限制仅适用于 Windows；所有权和有界清理语义仍由同一个 Handle 提供。
+上例硬限制仅适用于 Windows；所有权和有界清理语义仍由同一个 Handle 提供。空闲期限和启动宽限期使用单调时钟，UTC 时间仅用于快照及日志，系统时钟调整不会改变空闲预算。
 
 强制停止后的退出确认及启动失败回滚等待均有界。未确认退出时返回 `ErrExitUnconfirmed`，后台等待者继续回收退出状态，`CleanupError` 不会报告成功。`Done` 表示清理尝试结束，必须结合清理错误判断结果。用户提供的 Writer/Detector 仍须遵守非阻塞约定。
 
@@ -234,18 +234,15 @@ handle, err := processrunner.Start(ctx, processrunner.Invocation{
 
 交互式回归从 `PROCESSKIT_LIFECYCLE_FIXTURE` 指定的 Vulndemo Go 源码构建 fixture；本地默认明确引用相邻 `../../mgcodesec/vulndemo/others/process-lifecycle/main.go`。CI 会检出独立 Vulndemo 仓库并设置该路径；Vulndemo 新 fixture 发布前，远程 CI 尚不能验证此集成。
 
-[GitHub Actions 工作流](.github/workflows/test.yml) 在 push、pull request 和手动触发时运行，使用 `go.mod` 指定的工具链，执行依赖校验、`go vet`、完整测试和覆盖率上传。
+[常规 CI](../.github/workflows/ci.yml) 在 push、pull request 和手动触发时运行 Windows/Linux 测试与 Linux race。[发布生命周期验证](../.github/workflows/lifecycle-release.yml) 手动指定发布标签，执行 Windows/Linux/macOS 原生生命周期、race、vet，并以独立 module 下载发布版本运行共享消费 fixture。每项发布验证的结果应以对应提交和 Actions 日志为准。
 
 | 原生目标 | Runner | 普通测试 / vet | race |
 | --- | --- | --- | --- |
-| Windows amd64 | `windows-2025` | 是 | 是 |
-| Windows arm64 | `windows-11-arm` | 是 | 按配置跳过 |
-| Linux amd64 | `ubuntu-24.04` | 是 | 是 |
-| Linux arm64 | `ubuntu-24.04-arm` | 是 | 是 |
-| macOS amd64 | `macos-15-intel` | 是 | 是 |
-| macOS arm64 | `macos-15` | 是 | 是 |
+| Windows | `windows-latest` | 是 | 是 |
+| Linux | `ubuntu-latest` | 是 | 是 |
+| macOS | `macos-latest` | 是 | 是 |
 
-历史上的 processrunner 原生 CI 结果不代表合并后的 processkit module 已通过相同平台验证。覆盖率文件作为每个平台独立 artifact 保留 14 天。
+发布工作流当前只验证上述 runner 实际提供的架构，不据此声明其他架构已完成验证。
 
 本地验证：
 

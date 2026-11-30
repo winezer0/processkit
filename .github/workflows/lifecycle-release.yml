@@ -1,0 +1,67 @@
+name: Lifecycle release verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_ref:
+        description: Immutable processkit release tag to verify
+        required: true
+        default: v0.2.1
+      verify_consumer:
+        description: Verify independent consumption after the release tag exists
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      release_ref:
+        required: true
+        type: string
+      verify_consumer:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  lifecycle:
+    name: Lifecycle (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      GOWORK: "off"
+      PROCESSKIT_LIFECYCLE_FIXTURE: ${{ github.workspace }}/.fixtures/vulndemo/others/process-lifecycle/main.go
+      PROCESSKIT_VERSION: ${{ inputs.release_ref }}
+    steps:
+      - name: Check out released source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_ref }}
+      - name: Check out shared fixtures
+        uses: actions/checkout@v7
+        with:
+          repository: winezer0/vulndemo
+          path: .fixtures/vulndemo
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify native lifecycle and race behavior
+        run: go test ./processrunner -race -count=1 -cover -timeout=5m
+      - name: Vet lifecycle package
+        run: go vet ./processrunner
+      - name: Verify independently downloaded module
+        if: inputs.verify_consumer
+        working-directory: .fixtures/vulndemo/others/processkit-consumer
+        shell: bash
+        run: |
+          test "$(go list -m -f '{{.Version}}' github.com/winezer0/processkit)" = "$PROCESSKIT_VERSION"
+          test -z "$(go list -m -f '{{if .Replace}}replacement{{end}}' github.com/winezer0/processkit)"
+          go mod download
+          go test -mod=readonly -race -count=1 -timeout=2m .
+          go vet -mod=readonly .

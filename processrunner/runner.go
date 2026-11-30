@@ -222,9 +222,10 @@ func start(ctx context.Context, invocation invocationConfig, options RunOptions,
 	if err := validateEnvironment(invocation.Environment); err != nil {
 		return nil, err
 	}
-	startedAt := time.Now().UTC()
-	state := &execution{snapshot: Snapshot{Name: invocation.Name, State: StateStarting, StartedAt: startedAt, LastActivityAt: &startedAt, ExitCode: -1}, captureLimit: invocation.CaptureBytes, activityTimes: map[ActivitySource]time.Time{
-		ActivityProcessStdout: startedAt, ActivityProcessStderr: startedAt, ActivityResultFiles: startedAt,
+	started := time.Now()
+	startedAt := started.UTC()
+	state := &execution{startedAt: started, snapshot: Snapshot{Name: invocation.Name, State: StateStarting, StartedAt: startedAt, LastActivityAt: &startedAt, ExitCode: -1}, captureLimit: invocation.CaptureBytes, activityTimes: map[ActivitySource]time.Time{
+		ActivityProcessStdout: started, ActivityProcessStderr: started, ActivityResultFiles: started,
 	}}
 	initialFileStates := snapshotFiles(options.ResultFiles)
 	logs, err := openLogs(ctx, invocation.LogBytes, state, environmentEntries(invocation.Environment), options.ProgressDetector)
@@ -305,6 +306,7 @@ func abortStart(command *exec.Cmd, tree *processTree, logs *outputLogs, state *e
 type execution struct {
 	mu            sync.Mutex
 	progressMu    sync.Mutex
+	startedAt     time.Time // Retains the monotonic clock for idle and startup deadlines.
 	snapshot      Snapshot
 	output        []byte
 	captureLimit  int
@@ -362,7 +364,10 @@ func (state *execution) idleFor(options RunOptions, now time.Time) bool {
 		condition = IdleAllSources
 	}
 	state.mu.Lock()
-	startedAt := state.snapshot.StartedAt
+	startedAt := state.startedAt
+	if startedAt.IsZero() {
+		startedAt = state.snapshot.StartedAt
+	}
 	activityTimes := make(map[ActivitySource]time.Time, len(sources))
 	for _, source := range sources {
 		activityTimes[source] = state.activityTimes[source]

@@ -131,7 +131,7 @@ func (handle *Handle) waitProcess(ctx context.Context, command *exec.Cmd, tree *
 			currentFiles := snapshotFiles(options.ResultFiles)
 			if !sameFileSnapshots(fileStates, currentFiles) {
 				fileStates = currentFiles
-				if activityErr := handle.state.recordActivity(time.Now().UTC(), false, ActivityResultFiles, true); activityErr != nil {
+				if activityErr := handle.state.recordActivity(time.Now(), false, ActivityResultFiles, true); activityErr != nil {
 					stopErr := tree.terminate(command)
 					handle.cleanupErr = errors.Join(handle.cleanupErr, stopErr)
 					select {
@@ -147,7 +147,7 @@ func (handle *Handle) waitProcess(ctx context.Context, command *exec.Cmd, tree *
 					goto processStopped
 				}
 			}
-			if options.StopOnIdle && handle.state.idleFor(options, time.Now().UTC()) {
+			if options.StopOnIdle && handle.state.idleFor(options, time.Now()) {
 				handle.cancel(errStopOnIdle)
 			}
 		}

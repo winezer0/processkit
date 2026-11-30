@@ -5,12 +5,22 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_ref:
+        description: Release tag or candidate ref for targeted lifecycle validation
+        required: true
+        default: v0.2.1
+      verify_consumer:
+        description: Verify the published module after the tag exists
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   test:
+    if: github.event_name != 'workflow_dispatch'
     name: Test (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -38,6 +48,7 @@ jobs:
         run: go vet ./...
 
   race:
+    if: github.event_name != 'workflow_dispatch'
     name: Race detector (Linux)
     runs-on: ubuntu-latest
     env:
@@ -57,3 +68,10 @@ jobs:
           cache: true
       - name: Run process runner race tests
         run: go test -race ./processrunner
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/lifecycle-release.yml
+    with:
+      release_ref: ${{ inputs.release_ref }}
+      verify_consumer: ${{ inputs.verify_consumer }}
