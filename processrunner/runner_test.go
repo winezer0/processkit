@@ -196,8 +196,8 @@ func TestRunCleansDescendantsAndUnexpectedOwnerExit(t *testing.T) {
 		assertHeartbeatStopped(t, path)
 	})
 	t.Run("owner killed", func(t *testing.T) {
-		if runtime.GOOS != "windows" && runtime.GOOS != "linux" {
-			t.Skip("unexpected owner death cleanup is supported on Windows and Linux")
+		if runtime.GOOS != "windows" && runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+			t.Skip("unexpected owner death cleanup is supported on Windows, Linux, and macOS")
 		}
 		path := filepath.Join(t.TempDir(), "heartbeat")
 		owner := exec.Command(os.Args[0], "-test.run=TestProcessHelper$")
