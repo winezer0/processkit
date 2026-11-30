@@ -1,71 +1,42 @@
 # enginepaths
 
-`enginepaths` 集中处理外部引擎相关路径：展开变量、解析为绝对路径，并在单独调用校验函数时检查文件是否存在。它不读取应用配置文件，也不下载或安装引擎。
+`enginepaths` 展开并解析外部引擎路径、检查文件系统目标，并准备子进程环境。它不读取应用配置，也不下载或安装引擎。
 
-## 解析引擎路径
+## 解析与校验
 
 ```go
-import "github.com/winezer0/processkit/enginepaths"
-
-func resolveNucleiPaths() (enginepaths.ResolvedPaths, error) {
-	paths, err := enginepaths.ResolveEnginePaths(enginepaths.EnginePathsConfig{
-		EngineName:       "nuclei",
-		BinaryPath:       "${APP_DIR}/third/nuclei/nuclei",
-		ConfigPath:       "${APP_DIR}/configs/nuclei.yaml",
-		WorkingDirectory: "${APP_DIR}",
-		Environment: map[string]string{
-			"NUCLEI_TEMPLATES": "${APP_DIR}/data/nuclei-templates",
-		},
-	})
-	if err != nil {
-		return enginepaths.ResolvedPaths{}, err
-	}
-	if err := enginepaths.ValidatePaths(paths, "nuclei"); err != nil {
-		return enginepaths.ResolvedPaths{}, err
-	}
-	return paths, nil
-}
+paths, err := enginepaths.ResolveEnginePaths(enginepaths.EnginePathsConfig{
+	EngineName: "nuclei",
+	BinaryPath: "${APP_DIR}/third/nuclei/nuclei",
+	ConfigPath: "${APP_DIR}/configs/nuclei.yaml",
+	WorkingDirectory: "${APP_DIR}",
+})
+if err != nil { return err }
+if err := enginepaths.ValidatePaths(paths, "nuclei"); err != nil { return err }
 ```
 
-`ResolveEnginePaths` 返回 `ResolvedPaths`，其中路径已展开并解析。它要求提供 `BinaryPath`；裸命令名（例如 `nuclei`）按当前工作目录、宿主程序目录、系统 `PATH` 的顺序查找，显式绝对路径只检查指定位置，不回退到其他位置。配置文件、CA 文件、工作目录、插件目录和依赖列表可省略。要检查配置中的依赖，调用方需显式将 `EngineConfig.Dependencies` 传给 `EnginePathsConfig.Dependencies`。`exe` 依赖的裸命令名也使用相同查找顺序；带目录的相对路径按工作目录、宿主程序目录等候选位置解析。`file` 依赖按通用路径规则解析。路径是否存在及类型是否正确由 `ValidatePaths` 检查。
+`ResolveEnginePaths` 返回已展开的 `ResolvedPaths`，要求提供二进制路径。裸命令名按工作目录、宿主程序目录和系统 `PATH` 搜索；显式路径按指定位置解析。配置文件、CA、工作目录、插件目录、环境变量和依赖均可按需提供。依赖需从 `engineconfig.EngineConfig` 显式传入 `EnginePathsConfig.Dependencies`。
 
-`EnginePathsConfig` 和返回值 `ResolvedPaths` 包含引擎名、二进制、配置文件、CA 文件、插件目录、工作目录和子进程环境。插件目录通过 `engineconfig.PathEntries` 表示，每个条目可以指定 `Required`；校验时缺失的可选目录会被允许。
+`ValidatePaths` 检查目标存在状态和类型。插件条目可设为必需或可选；缺失的可选目录会跳过。独立路径可用 `ResolveStandalonePath` 解析。
 
-## 路径变量
+### 解析配置字段
 
-| 变量 | 含义 |
-| --- | --- |
-| `${APP_DIR}` | 当前宿主程序可执行文件所在目录。 |
-| `${ENGINE_DIR}` | 已解析的引擎可执行文件所在目录；可用于其配置、工作目录、插件目录和子进程环境。 |
-| `${HOME_DIR}`、`${TEMP_DIR}` 等 | `expand` 提供的内置目录变量。 |
+`EnginePathsConfig` 接受 `EngineName`、必需的 `BinaryPath`，以及可选的 `ConfigPath`、`CAFile`、`PluginDirs`/兼容字段 `PluginsDir`、`Dependencies`、`WorkingDirectory` 和 `Environment`。返回值包含对应的绝对路径和复制后的环境 map。`PluginsDir` 是首个插件目录的兼容快捷字段；多个目录保存在 `PluginDirs` 中。
 
-路径支持 `~/` 和 `~\` 主目录前缀。`BinaryPath` 在解析时可使用 `${APP_DIR}` 和内置变量；引擎路径解析出二进制后，其他路径和环境变量还可使用 `${ENGINE_DIR}`。相对路径由 `pathresolver` 按工作目录和宿主程序目录等候选位置解析。若路径需要读取环境变量，请先由调用方显式展开并校验值；`enginepaths` 不会读取任意环境变量。
+二进制裸命令名先按当前工作目录和宿主程序目录定位，再查系统 `PATH`。其他相对路径按当前工作目录、宿主程序目录顺序定位；额外候选位置可通过直接调用 `pathresolver.Resolve` 提供。绝对路径直接检查该位置。解析阶段不会创建缺失目标；`ResolveEnginePaths` 可返回待检查的绝对路径，`ValidatePaths` 再报告必需文件或目录缺失。必需二进制须是普通文件，配置和 CA 须是普通文件，工作目录和插件目录须是目录。依赖按普通文件验证；`exe` 裸命令在解析阶段先查找程序。
 
-## 独立路径与插件目录
+## 变量和子进程环境
 
-不属于某个引擎配置的路径可用 `ResolveStandalonePath` 解析，并指定 `pathresolver.KindFile`、`KindDirectory` 或 `KindAny`。返回的 `ResolvedPath` 包含绝对路径及 `Exists` 状态。
-
-`ResolvePluginsDirs(entries, legacyPath)` 会解析插件目录列表并返回可用目录：必需条目缺失时返回错误，可选条目缺失时跳过。单个插件目录可用 `ResolvePluginsDir` 解析。
-
-## 子进程环境
-
-在将配置的环境变量传给外部进程前，调用 `ExpandProcessEnvironment`：
+路径支持 `${APP_DIR}`（宿主程序目录）、`${ENGINE_DIR}`（引擎二进制目录）、`expand` 包的内置变量，以及 `~/`、`~\\` 主目录前缀。相对路径由 [`pathresolver`](../pathresolver/README.md) 按候选目录解析。此包不读取任意系统环境变量；需要展开时，请先显式调用 [`expand`](../expand/README.md)。
 
 ```go
 environment, err := enginepaths.ExpandProcessEnvironment(paths.BinaryPath, paths.Environment)
-if err != nil {
-	return err
-}
 ```
 
-它会在环境变量值中展开 `${APP_DIR}`、`${ENGINE_DIR}` 和内置变量，并返回一份新 map，不修改输入 map。未定义变量会报错。这个函数只处理给定的子进程环境映射，不会继承或改写宿主环境；进程启动和环境合并由调用方或 `processrunner` 管理。
+此函数返回新的环境变量 map，展开内置路径变量，不修改输入 map。
 
-## 与其他包配合
+### 独立插件目录
 
-典型的引擎启动顺序是：用 `engineconfig.EngineConfig.Normalize` 和 `Validate` 处理配置；由调用方按当前平台选择 `BinaryPaths.Current()`；传入 `ResolveEnginePaths`；用 `ValidatePaths` 检查磁盘状态；调用 `ExpandProcessEnvironment` 准备子进程环境；最后用 `processrunner` 启动进程。完整示例见 [项目 README](../README.md#综合调用示例)。
+`ResolvePluginsDir` 将单个已存在目录转换为绝对路径。`ResolvePluginsDirs(entries, legacyPath)` 兼容旧式单路径，按列表顺序返回目录；缺失的可选项跳过，缺失的必需项或非目录路径返回错误。
 
-## 导入路径
-
-```text
-github.com/winezer0/processkit/enginepaths
-```
+导入路径：`github.com/winezer0/processkit/enginepaths`。
