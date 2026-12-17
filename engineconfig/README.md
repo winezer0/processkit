@@ -61,7 +61,7 @@ if binary == "" {
 | `environment` | `map[string]string` | 子进程环境覆盖项，不序列化为 JSON。 |
 | `others` | `map[string]any` | 引擎专属扩展设置。 |
 | `working_directory` | `string` | 子进程工作目录。 |
-| `proxy_url` | `string` | 可选绝对 `http`、`https` 或 `socks5` URL。 |
+| `proxy_url` | `string` | 可选绝对 `http`、`https` 或 `socks5` URL；协议与格式由共享 [`proxy`](../proxy/README.md) 包校验。 |
 
 ### 平台二进制条目
 

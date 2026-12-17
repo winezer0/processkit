@@ -7,6 +7,7 @@
 | 包 | 用途 |
 | --- | --- |
 | [`engineconfig`](engineconfig/README.md) | 规范化并校验引擎配置、平台二进制和路径条目。 |
+| [`proxy`](proxy/README.md) | 代理模式、协议、URL 校验及子进程环境映射。 |
 | [`enginepaths`](enginepaths/README.md) | 展开并解析引擎路径，检查路径并构造子进程环境。 |
 | [`expand`](expand/README.md) | 展开内置变量、调用方变量以及可选的环境变量和主目录。 |
 | [`pathresolver`](pathresolver/README.md) | 按候选目录顺序解析路径并检查目标类型。 |

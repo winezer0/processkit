@@ -1,0 +1,31 @@
+# proxy
+
+`proxy` defines proxy modes, URL protocol constants, validation, and child-process environment mapping shared by processkit consumers.
+
+## Modes
+
+| Mode | Meaning |
+| --- | --- |
+| `inherit` | Use the caller's configured default. Resolve this before starting a process. |
+| `system` | Preserve the process proxy environment (`HTTP_PROXY`, `HTTPS_PROXY`, and related variables). |
+| `custom` | Set proxy environment variables to `Policy.URL`. |
+| `direct` | Clear proxy URL environment variables for the child process. |
+
+`ModeInherit` is a policy input, not an effective process route. `ApplyEnvironment` rejects it so applications cannot accidentally start a child with an unresolved route.
+
+## Proxy URLs
+
+`ValidateURL` accepts absolute `http`, `https`, and `socks5` URLs up to 2,048 bytes. Empty values are allowed when validating optional fields; `Normalize` requires a URL for `ModeCustom` and clears URLs for other modes.
+
+```go
+policy, err := proxy.Normalize(proxy.Policy{Mode: proxy.ModeCustom, URL: "http://127.0.0.1:8080"})
+if err != nil {
+    return err
+}
+environment, err := proxy.ApplyEnvironment(engineEnvironment, policy)
+if err != nil {
+    return err
+}
+```
+
+`ApplyEnvironment` returns a copy of the supplied environment map. For `ModeSystem`, proxy overrides are removed so the child inherits the parent process values. For `ModeDirect`, proxy URL variables are set to empty values. `NO_PROXY` is retained for custom and direct routes and inherited from the process for system routes.

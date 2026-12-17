@@ -13,12 +13,13 @@ import (
 )
 
 const (
-	binaryProgramKey      = "program"
-	binaryDownloadKey     = "download"
-	binaryChecksumKey     = "checksum"
-	binaryZipTypeKey      = "ziptype"
-	binaryVersionArgsKey  = "version_args"
-	binaryVersionRegexKey = "version_regex"
+	maximumDownloadURLBytes = 2048
+	binaryProgramKey        = "program"
+	binaryDownloadKey       = "download"
+	binaryChecksumKey       = "checksum"
+	binaryZipTypeKey        = "ziptype"
+	binaryVersionArgsKey    = "version_args"
+	binaryVersionRegexKey   = "version_regex"
 )
 
 // BinaryEntry holds optional metadata for a platform-specific executable.
@@ -340,7 +341,7 @@ func stringSlice(value any) ([]string, bool) {
 }
 
 func validateDownloadURL(value string) error {
-	if len(value) > maximumURLBytes || strings.ContainsAny(value, " \r\n\t") {
+	if len(value) > maximumDownloadURLBytes || strings.ContainsAny(value, " \r\n\t") {
 		return errors.New("must be an absolute HTTP or HTTPS URL")
 	}
 	parsed, err := url.Parse(value)
