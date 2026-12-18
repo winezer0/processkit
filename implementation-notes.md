@@ -77,3 +77,8 @@
 - Targeted Windows verification: `go test ./enginepaths ./expand -count=1` passed (43 tests) and `go vet ./enginepaths ./expand` passed. After merging, full CI for `7f442ce` passed on Ubuntu, Windows, macOS, and Linux race: https://github.com/winezer0/processkit/actions/runs/50248451761 .
 - The manual published-consumer verification for `v0.2.3` passed lifecycle/race and vet on all three operating systems but failed its consumer step. The shared Vulndemo fixture still requires ProcessKit `v0.2.2`, while the workflow asserts the requested `v0.2.3`. This is an external fixture/version alignment issue; no Vulndemo change or tag rewrite was made. The run is https://github.com/winezer0/processkit/actions/runs/50248825666 .
 - Follow-up acceptance: Vulndemo commit `85e31a9` updates the independent consumer fixture and README to pin `v0.2.3`; `go.sum` was regenerated with `GOWORK=off`. On Windows/amd64, the version/no-replacement checks, module download, consumer race test, and vet all pass. Re-running the published-consumer workflow against the unchanged `v0.2.3` tag passed lifecycle/race, vet, and independent consumption on Windows, Ubuntu, and macOS: https://github.com/winezer0/processkit/actions/runs/50276647626 .
+
+## 2026-12-19 v0.2.4 release acceptance
+
+- Selected `v0.2.4` as the next available version in the existing `0.2` series for removal of SOCKS5H support. Callers must stop referencing `SchemeSOCKS5H` and update to the supported proxy schemes; no automatic conversion is provided.
+- Windows/amd64 verification passes: `go test ./...` (332 tests across 6 packages), `go vet ./...`, and `go build ./...`. Downstream consumer version updates and verification follow in the coordinated rollout.
