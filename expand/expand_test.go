@@ -26,10 +26,6 @@ func TestExpand(t *testing.T) {
 		t.Fatal(err)
 	}
 	tempDir := os.TempDir()
-	tempDirAbs, err := filepath.Abs(tempDir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	userConfigDir, err := os.UserConfigDir()
 	if err != nil {
 		t.Fatal(err)
@@ -40,11 +36,11 @@ func TestExpand(t *testing.T) {
 	}
 
 	tests := []struct {
-		name      string
-		input     string
-		variables map[string]string
+		name       string
+		input      string
+		variables  map[string]string
 		expandHome bool
-		want      string
+		want       string
 	}{
 		{
 			name:  "leaves strings without expressions unchanged",
@@ -64,11 +60,11 @@ func TestExpand(t *testing.T) {
 			want:      "/opt/scanners/katana",
 		},
 		{
-			name:      "expands home prefix and variables in one call",
-			input:     "~/${ENGINE_DIR}/katana",
-			variables: map[string]string{"ENGINE_DIR": "third"},
+			name:       "expands home prefix and variables in one call",
+			input:      "~/${ENGINE_DIR}/katana",
+			variables:  map[string]string{"ENGINE_DIR": "third"},
 			expandHome: true,
-			want:      filepath.Join(homeDirAbs, "third", "katana"),
+			want:       filepath.Join(homeDirAbs, "third", "katana"),
 		},
 		{
 			name:      "supports digits and underscores in variable names",
@@ -86,7 +82,7 @@ func TestExpand(t *testing.T) {
 			name:      "expands built-in and custom variables",
 			input:     "${HOME_DIR}|${HOME_CONFIG_DIR}|${TEMP_DIR}|${USER_CONFIG_DIR}|${USER_CACHE_DIR}|${NOW_WORK_DIR}|${NOW_EXE_PATH}|${NOW_EXE_DIR}|${APP_DIR}",
 			variables: map[string]string{"APP_DIR": "/srv/tanscan"},
-			want:      strings.Join([]string{homeDirAbs, filepath.Join(homeDirAbs, ".config"), tempDirAbs, userConfigDir, userCacheDir, workDir, exePath, filepath.Dir(exePath), "/srv/tanscan"}, "|"),
+			want:      strings.Join([]string{homeDirAbs, filepath.Join(homeDirAbs, ".config"), tempDir, userConfigDir, userCacheDir, workDir, exePath, filepath.Dir(exePath), "/srv/tanscan"}, "|"),
 		},
 		{
 			name:      "inserts custom values literally without recursive expansion",

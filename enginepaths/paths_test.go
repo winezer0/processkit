@@ -151,6 +151,20 @@ func TestResolveEnginePathsFindsDependencyInWorkingDirectoryBeforePATH(t *testin
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(oldWorkingDirectory) })
+	assertSameFile := func(description, gotPath, wantPath string) {
+		t.Helper()
+		gotInfo, err := os.Stat(gotPath)
+		if err != nil {
+			t.Fatalf("stat resolved %s %q: %v", description, gotPath, err)
+		}
+		wantInfo, err := os.Stat(wantPath)
+		if err != nil {
+			t.Fatalf("stat expected %s %q: %v", description, wantPath, err)
+		}
+		if !os.SameFile(gotInfo, wantInfo) {
+			t.Fatalf("resolved %s = %q, want same file as %q", description, gotPath, wantPath)
+		}
+	}
 
 	paths, err := ResolveEnginePaths(EnginePathsConfig{
 		EngineName: "test", BinaryPath: local,
@@ -159,16 +173,12 @@ func TestResolveEnginePathsFindsDependencyInWorkingDirectoryBeforePATH(t *testin
 	if err != nil {
 		t.Fatalf("ResolveEnginePaths() error = %v", err)
 	}
-	if got := paths.Dependencies[0].Path; got != local {
-		t.Fatalf("dependency path = %q, want working-directory path %q", got, local)
-	}
+	assertSameFile("dependency", paths.Dependencies[0].Path, local)
 	paths, err = ResolveEnginePaths(EnginePathsConfig{EngineName: "test", BinaryPath: name})
 	if err != nil {
 		t.Fatalf("ResolveEnginePaths(binary local priority) error = %v", err)
 	}
-	if paths.BinaryPath != local {
-		t.Fatalf("binary path = %q, want working-directory path %q", paths.BinaryPath, local)
-	}
+	assertSameFile("binary", paths.BinaryPath, local)
 	if err := os.Remove(local); err != nil {
 		t.Fatal(err)
 	}
