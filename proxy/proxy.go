@@ -32,13 +32,11 @@ const (
 	// SchemeHTTPS identifies an HTTPS proxy URL.
 	SchemeHTTPS = "https"
 	// SchemeSOCKS5 identifies a SOCKS5 proxy URL.
-	SchemeSOCKS5 = "socks5"
-	// SchemeSOCKS5H identifies a SOCKS5 proxy URL using the socks5h scheme.
-	SchemeSOCKS5H                 = "socks5h"
+	SchemeSOCKS5                  = "socks5"
 	maximumURLBytes               = 4096
 	maximumCredentialBytes        = 255
 	socksShareScheme              = "socks"
-	invalidProxyURLMessage        = "proxy URL must be an absolute HTTP, HTTPS, SOCKS5, or SOCKS5H URL"
+	invalidProxyURLMessage        = "proxy URL must be an absolute HTTP, HTTPS, or SOCKS5 URL"
 	unsupportedProxySchemeMessage = "unsupported proxy scheme"
 	invalidProxyPortMessage       = "proxy port must be between 1 and 65535"
 )
@@ -84,7 +82,7 @@ func ValidateURL(value string) error {
 
 // NormalizeURL validates a proxy URL and converts supported share links to a
 // canonical URL. It supports SOCKS share links and Base64-encoded credentials
-// with optional label fragments for HTTP, HTTPS, SOCKS5, and SOCKS5H URLs.
+// with optional label fragments for HTTP, HTTPS, and SOCKS5 URLs.
 func NormalizeURL(value string) (string, error) {
 	if value == "" {
 		return "", nil
@@ -197,7 +195,7 @@ func applyEnvironmentForOS(environment map[string]string, policy Policy, windows
 
 func supportedScheme(scheme string) bool {
 	switch scheme {
-	case SchemeHTTP, SchemeHTTPS, SchemeSOCKS5, SchemeSOCKS5H:
+	case SchemeHTTP, SchemeHTTPS, SchemeSOCKS5:
 		return true
 	default:
 		return false
@@ -206,7 +204,7 @@ func supportedScheme(scheme string) bool {
 
 func normalizedShareScheme(value string) (string, bool) {
 	switch value {
-	case SchemeHTTP, SchemeHTTPS, SchemeSOCKS5, SchemeSOCKS5H:
+	case SchemeHTTP, SchemeHTTPS, SchemeSOCKS5:
 		return value, true
 	case socksShareScheme:
 		return SchemeSOCKS5, true

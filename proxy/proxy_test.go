@@ -47,7 +47,7 @@ func TestValidateURLProtocols(t *testing.T) {
 		{name: "HTTP", value: "http://proxy.example:8080"},
 		{name: "HTTPS", value: "https://proxy.example:8443"},
 		{name: "SOCKS5", value: "socks5://proxy.example:1080"},
-		{name: "SOCKS5H", value: "socks5h://proxy.example:1080"},
+		{name: "SOCKS5H rejected", value: "socks5h://proxy.example:1080", wantErr: true},
 		{name: "SOCKS share URL", value: "socks://dXNlcjpwYXNz@proxy.example:1080#label"},
 		{name: "missing scheme", value: "proxy.example:8080", wantErr: true},
 		{name: "unsupported scheme", value: "ftp://proxy.example:21", wantErr: true},
@@ -72,7 +72,6 @@ func TestNormalizeProxyShareLinkCredentials(t *testing.T) {
 	}{
 		{name: "SOCKS alias with URL-safe credentials", value: "socks://c29ja3MtdXNlcjpzb2Nrcy1wYXNz@proxy.example:1080#label", scheme: SchemeSOCKS5, username: "socks-user", password: "socks-pass"},
 		{name: "SOCKS5 credentials without label", value: "socks5://dXNlcjpwYXNz@proxy.example:1080", scheme: SchemeSOCKS5, username: "user", password: "pass"},
-		{name: "SOCKS5H credentials", value: "socks5h://dXNlcjpwYXNz@proxy.example:1080", scheme: SchemeSOCKS5H, username: "user", password: "pass"},
 		{name: "HTTP credentials without label", value: "http://dXNlcjpwYXNz@proxy.example:8080", scheme: SchemeHTTP, username: "user", password: "pass"},
 		{name: "HTTP credentials", value: "http://dXNlcjpwYXNz@proxy.example:8080#label", scheme: SchemeHTTP, username: "user", password: "pass"},
 		{name: "HTTPS credentials", value: "https://dXNlcjpwYXNz@proxy.example:8443", scheme: SchemeHTTPS, username: "user", password: "pass"},
@@ -99,12 +98,35 @@ func TestNormalizeProxyShareLinkCredentials(t *testing.T) {
 
 	for _, test := range []struct{ input, want string }{
 		{input: "socks://proxy.example:1080#no-auth", want: "socks5://proxy.example:1080"},
-		{input: "socks5h://proxy.example:1080#no-auth", want: "socks5h://proxy.example:1080"},
 	} {
 		got, err := NormalizeURL(test.input)
 		if err != nil || got != test.want {
 			t.Fatalf("NormalizeURL(%q) = %q, %v; want %q", test.input, got, err, test.want)
 		}
+	}
+}
+
+func TestRejectSOCKS5HAcrossProxyEntryPoints(t *testing.T) {
+	for _, value := range []string{
+		"socks5h://proxy.example:1080",
+		"socks5h://user:secret@proxy.example:1080",
+		"socks5h://dXNlcjpzZWNyZXQ=@proxy.example:1080",
+		"socks5h://dXNlcjpzZWNyZXQ=@proxy.example:1080#label",
+	} {
+		t.Run(value, func(t *testing.T) {
+			_, normalizeErr := NormalizeURL(value)
+			_, policyErr := Normalize(Policy{Mode: ModeCustom, URL: value})
+			_, resolveErr := Resolve(value, Policy{Mode: ModeInherit})
+			_, environmentErr := ApplyEnvironment(nil, Policy{Mode: ModeCustom, URL: value})
+			for _, err := range []error{normalizeErr, ValidateURL(value), policyErr, resolveErr, environmentErr} {
+				if err == nil {
+					t.Fatal("SOCKS5H was accepted")
+				}
+				if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "dXNlcjpzZWNyZXQ") {
+					t.Fatal("proxy error exposed credentials")
+				}
+			}
+		})
 	}
 }
 

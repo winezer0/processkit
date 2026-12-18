@@ -15,7 +15,7 @@
 
 ## Proxy URLs
 
-`NormalizeURL` accepts absolute `http`, `https`, `socks5`, and `socks5h` URLs up to 4,096 bytes. It also converts the SOCKS share-link forms already supported by TanSpec: `socks://` aliases, Base64-encoded `username:password` userinfo, and optional label fragments. It returns a canonical proxy URL and never includes credentials in validation errors. `ValidateURL` checks the same inputs without returning the normalized value.
+`NormalizeURL` accepts absolute `http`, `https`, and `socks5` URLs up to 4,096 bytes. It also converts `socks://` aliases and HTTP/HTTPS/SOCKS5 share links with Base64-encoded `username:password` userinfo and optional label fragments. It returns a canonical proxy URL and never includes credentials in validation errors. `ValidateURL` checks the same inputs without returning the normalized value. `socks5h://` URLs and share links are rejected; configure `socks5://` instead.
 
 `Normalize` canonicalizes `Policy.URL` for `ModeCustom`; `Resolve` canonicalizes the global URL before resolving an inherited policy. Call `NormalizeURL` at configuration boundaries when storing or passing a raw URL outside a `Policy`.
 

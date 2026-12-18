@@ -60,7 +60,12 @@
 
 ## 2026-12-18 shared proxy URL normalization
 
-- Moved TanSpec's supported SOCKS share-link parsing into `processkit/proxy.NormalizeURL`: `socks://` aliases, Base64-encoded `username:password` credentials for HTTP/HTTPS/SOCKS5/SOCKS5H URLs, escaped Base64 characters, and optional label fragments. `socks5h` remains distinct in the normalized URL.
+- Moved TanSpec's supported SOCKS share-link parsing into `processkit/proxy.NormalizeURL`: `socks://` aliases, Base64-encoded `username:password` credentials, escaped Base64 characters, and optional label fragments. SOCKS5H was initially supported and was removed by the follow-up below.
+
+## Remove SOCKS5H support
+
+- Removed `SchemeSOCKS5H` and acceptance of SOCKS5H URLs/share links from the shared proxy contract. This breaks callers referencing the removed constant; callers must update their adapters and configure SOCKS5 instead. No automatic scheme conversion is performed.
+- HTTP, HTTPS, SOCKS5 and the `socks://` share alias retain their existing parsing and credential handling. Explicit SOCKS5H URLs are rejected across URL validation, policy resolution and custom process environment mapping with sanitized errors. System mode continues to inherit the host environment without interpreting its values.
 - Shared proxy URL validation now follows TanSpec's proxy-endpoint constraints, including a 4,096-byte URL limit, valid ports, and rejection of paths, queries, and fragments outside recognized share links. This aligns the shared contract with existing TanSpec inputs; callers that need a canonical value use `NormalizeURL` or `Normalize(Policy)`.
 - `ModeSystem` keeps using the child process's inherited proxy environment. `ApplyEnvironment` removes application-level proxy overrides, and `processrunner` merges the current process environment when launching the command; no second proxy-policy field was added to processrunner.
 - Verification on Windows/amd64: `go test ./proxy ./engineconfig -count=1` and `go vet ./proxy ./engineconfig` passed. Tanscan's `internal/outboundproxy`, `internal/command`, and `internal/protocol` tests and vet passed; TanSpec's `internal/outboundproxy`, `internal/vulndb`, and `internal/config` tests and vet passed against the local processkit source. TanSpec used a temporary local replacement before `v0.2.3` was published. The release tag is `v0.2.3`; its macOS full-suite CI failure is analyzed and fixed in the following entry.
