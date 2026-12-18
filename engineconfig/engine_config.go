@@ -12,6 +12,8 @@ const MaximumEngineCheckTimeoutSeconds = 300
 // DefaultEngineCheckTimeoutSeconds is the default readiness timeout for an engine.
 const DefaultEngineCheckTimeoutSeconds = 30
 
+const proxyURLValidationMessage = "must be a valid proxy URL"
+
 // Runtime stores resolved or inherited values that are not part of YAML configuration.
 type Runtime struct {
 	BinaryPath     string
@@ -124,7 +126,7 @@ func (config EngineConfig) Validate() error {
 		if err := validateURL(proxyURL); err != nil {
 			validationErrors = append(validationErrors, &EngineFieldError{
 				Field: "proxy_url",
-				Err:   errors.New("must be an absolute http, https, or socks5 URL"),
+				Err:   errors.New(proxyURLValidationMessage),
 			})
 		}
 	}

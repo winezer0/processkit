@@ -1,6 +1,6 @@
 # proxy
 
-`proxy` defines proxy modes, URL protocol constants, validation, and child-process environment mapping shared by processkit consumers.
+`proxy` defines proxy modes, URL protocol constants, URL/share-link normalization, validation, and child-process environment mapping shared by processkit consumers.
 
 ## Modes
 
@@ -15,7 +15,9 @@
 
 ## Proxy URLs
 
-`ValidateURL` accepts absolute `http`, `https`, and `socks5` URLs up to 2,048 bytes. Empty values are allowed when validating optional fields; `Normalize` requires a URL for `ModeCustom` and clears URLs for other modes.
+`NormalizeURL` accepts absolute `http`, `https`, `socks5`, and `socks5h` URLs up to 4,096 bytes. It also converts the SOCKS share-link forms already supported by TanSpec: `socks://` aliases, Base64-encoded `username:password` userinfo, and optional label fragments. It returns a canonical proxy URL and never includes credentials in validation errors. `ValidateURL` checks the same inputs without returning the normalized value.
+
+`Normalize` canonicalizes `Policy.URL` for `ModeCustom`; `Resolve` canonicalizes the global URL before resolving an inherited policy. Call `NormalizeURL` at configuration boundaries when storing or passing a raw URL outside a `Policy`.
 
 ```go
 policy, err := proxy.Normalize(proxy.Policy{Mode: proxy.ModeCustom, URL: "http://127.0.0.1:8080"})
@@ -28,4 +30,4 @@ if err != nil {
 }
 ```
 
-`ApplyEnvironment` returns a copy of the supplied environment map. For `ModeSystem`, proxy overrides are removed so the child inherits the parent process values. For `ModeDirect`, proxy URL variables are set to empty values. `NO_PROXY` is retained for custom and direct routes and inherited from the process for system routes.
+`ApplyEnvironment` returns a copy of the supplied environment map. For `ModeSystem`, proxy overrides are removed so the child inherits the parent process values. `processrunner` merges the current process environment into each command automatically, so its proxy variables reach the child. For `ModeDirect`, proxy URL variables are set to empty values. `NO_PROXY` is retained for custom and direct routes and inherited from the process for system routes.

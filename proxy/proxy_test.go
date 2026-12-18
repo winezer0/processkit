@@ -1,7 +1,10 @@
 package proxy
 
 import (
+	"encoding/base64"
+	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -14,6 +17,7 @@ func TestNormalizePolicies(t *testing.T) {
 	}{
 		{name: "empty defaults to inherit", want: Policy{Mode: ModeInherit}},
 		{name: "URL defaults to custom", policy: Policy{URL: " http://proxy.example:8080 "}, want: Policy{Mode: ModeCustom, URL: "http://proxy.example:8080"}},
+		{name: "custom share URL is normalized", policy: Policy{Mode: ModeCustom, URL: "socks://dXNlcjpwYXNz@proxy.example:1080#label"}, want: Policy{Mode: ModeCustom, URL: "socks5://user:pass@proxy.example:1080"}},
 		{name: "system drops unused URL", policy: Policy{Mode: ModeSystem, URL: "http://stale.example:8080"}, want: Policy{Mode: ModeSystem}},
 		{name: "direct drops unused URL", policy: Policy{Mode: ModeDirect, URL: "http://stale.example:8080"}, want: Policy{Mode: ModeDirect}},
 		{name: "custom requires URL", policy: Policy{Mode: ModeCustom}, wantErr: true},
@@ -43,9 +47,15 @@ func TestValidateURLProtocols(t *testing.T) {
 		{name: "HTTP", value: "http://proxy.example:8080"},
 		{name: "HTTPS", value: "https://proxy.example:8443"},
 		{name: "SOCKS5", value: "socks5://proxy.example:1080"},
+		{name: "SOCKS5H", value: "socks5h://proxy.example:1080"},
+		{name: "SOCKS share URL", value: "socks://dXNlcjpwYXNz@proxy.example:1080#label"},
 		{name: "missing scheme", value: "proxy.example:8080", wantErr: true},
-		{name: "unsupported scheme", value: "socks5h://proxy.example:1080", wantErr: true},
+		{name: "unsupported scheme", value: "ftp://proxy.example:21", wantErr: true},
 		{name: "whitespace", value: "http://proxy example:8080", wantErr: true},
+		{name: "path", value: "http://proxy.example:8080/path", wantErr: true},
+		{name: "query", value: "http://proxy.example:8080?mode=1", wantErr: true},
+		{name: "zero port", value: "http://proxy.example:0", wantErr: true},
+		{name: "invalid port", value: "http://proxy.example:65536", wantErr: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -53,6 +63,75 @@ func TestValidateURLProtocols(t *testing.T) {
 				t.Fatalf("ValidateURL(%q) error = %v, wantErr %t", test.value, err, test.wantErr)
 			}
 		})
+	}
+}
+
+func TestNormalizeProxyShareLinkCredentials(t *testing.T) {
+	tests := []struct {
+		name, value, scheme, username, password string
+	}{
+		{name: "SOCKS alias with URL-safe credentials", value: "socks://c29ja3MtdXNlcjpzb2Nrcy1wYXNz@proxy.example:1080#label", scheme: SchemeSOCKS5, username: "socks-user", password: "socks-pass"},
+		{name: "SOCKS5 credentials without label", value: "socks5://dXNlcjpwYXNz@proxy.example:1080", scheme: SchemeSOCKS5, username: "user", password: "pass"},
+		{name: "SOCKS5H credentials", value: "socks5h://dXNlcjpwYXNz@proxy.example:1080", scheme: SchemeSOCKS5H, username: "user", password: "pass"},
+		{name: "HTTP credentials without label", value: "http://dXNlcjpwYXNz@proxy.example:8080", scheme: SchemeHTTP, username: "user", password: "pass"},
+		{name: "HTTP credentials", value: "http://dXNlcjpwYXNz@proxy.example:8080#label", scheme: SchemeHTTP, username: "user", password: "pass"},
+		{name: "HTTPS credentials", value: "https://dXNlcjpwYXNz@proxy.example:8443", scheme: SchemeHTTPS, username: "user", password: "pass"},
+		{name: "HTTPS credentials with label", value: "https://dXNlcjpwYXNz@proxy.example:8443#label", scheme: SchemeHTTPS, username: "user", password: "pass"},
+		{name: "standard Base64 special character", value: "socks://dTo+@proxy.example:1080", scheme: SchemeSOCKS5, username: "u", password: ">"},
+		{name: "escaped Base64 special character", value: "socks://dTo%2B@proxy.example:1080", scheme: SchemeSOCKS5, username: "u", password: ">"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := NormalizeURL(test.value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := url.Parse(got)
+			if err != nil || parsed.Scheme != test.scheme || parsed.User == nil {
+				t.Fatalf("normalized URL = %q, %v", got, err)
+			}
+			password, ok := parsed.User.Password()
+			if !ok || parsed.User.Username() != test.username || password != test.password || parsed.Fragment != "" {
+				t.Fatalf("normalized credentials or label = %#v", parsed)
+			}
+		})
+	}
+
+	for _, test := range []struct{ input, want string }{
+		{input: "socks://proxy.example:1080#no-auth", want: "socks5://proxy.example:1080"},
+		{input: "socks5h://proxy.example:1080#no-auth", want: "socks5h://proxy.example:1080"},
+	} {
+		got, err := NormalizeURL(test.input)
+		if err != nil || got != test.want {
+			t.Fatalf("NormalizeURL(%q) = %q, %v; want %q", test.input, got, err, test.want)
+		}
+	}
+}
+
+func TestNormalizeProxyShareLinkErrorsAreSanitized(t *testing.T) {
+	for _, value := range []string{
+		"socks://not-base64@proxy.example:1080",
+		"socks://dXNlcg@proxy.example:1080",
+		"socks://OnBhc3M=@proxy.example:1080",
+		"socks://dXNlcjo=@proxy.example:1080",
+		"socks://dXNlcjpwYXNz@proxy.example:1080/path#label",
+		"socks://dXNlcjpwYXNz@proxy.example:1080?query=value",
+		"socks://dXNlcjpwYXNz@proxy.example:65536",
+		"http://dXNlcjpwYXNz@proxy.example:8080/path#label",
+		"socks5h://not-base64@proxy.example:1080#label",
+	} {
+		err := ValidateURL(value)
+		if err == nil || strings.Contains(err.Error(), "dXNlcjpwYXNz") {
+			t.Errorf("ValidateURL(%q) error = %v; want sanitized validation error", value, err)
+		}
+	}
+
+	longCredentials := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("u", maximumCredentialBytes+1) + ":pass"))
+	if err := ValidateURL("socks://" + longCredentials + "@proxy.example:1080"); err == nil {
+		t.Fatal("oversized SOCKS share credentials were accepted")
+	}
+	if err := ValidateURL("http://" + strings.Repeat("x", maximumURLBytes)); err == nil {
+		t.Fatal("oversized proxy URL was accepted")
 	}
 }
 
@@ -81,6 +160,7 @@ func TestResolvePolicies(t *testing.T) {
 		want     Policy
 	}{
 		{name: "inherit with global", global: "http://global.example:8080", override: Policy{Mode: ModeInherit}, want: Policy{Mode: ModeCustom, URL: "http://global.example:8080"}},
+		{name: "share link global is normalized", global: "socks://dXNlcjpwYXNz@global.example:1080#label", override: Policy{Mode: ModeInherit}, want: Policy{Mode: ModeCustom, URL: "socks5://user:pass@global.example:1080"}},
 		{name: "inherit without global", override: Policy{Mode: ModeInherit}, want: Policy{Mode: ModeDirect}},
 		{name: "system remains explicit", global: "http://global.example:8080", override: Policy{Mode: ModeSystem}, want: Policy{Mode: ModeSystem}},
 		{name: "custom remains explicit", global: "http://global.example:8080", override: Policy{Mode: ModeCustom, URL: "http://target.example:8081"}, want: Policy{Mode: ModeCustom, URL: "http://target.example:8081"}},
