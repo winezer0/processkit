@@ -82,13 +82,20 @@ var ErrOutputLimit = errors.New("process output exceeds capture limit")
 type Invocation struct {
 	// Stdout and Stderr receive raw, uncapped output before redaction. The caller
 	// owns these writers until Done closes. Shared writers must be concurrency-safe.
-	Stdout                io.Writer `json:"-"`
-	Stderr                io.Writer `json:"-"`
-	Name                  string
-	Binary                string
-	Args                  []string
-	Directory             string
-	Environment           map[string]string
+	Stdout      io.Writer `json:"-"`
+	Stderr      io.Writer `json:"-"`
+	Name        string
+	Binary      string
+	Args        []string
+	Directory   string
+	Environment map[string]string
+	// ReplaceEnvironment makes Environment the complete child environment rather
+	// than overrides of the parent. Nil/empty means an empty environment on Unix.
+	// Windows requires an explicit nonempty SYSTEMROOT; missing values fail before
+	// startup, preventing os/exec from implicitly inheriting this variable.
+	// Other required runtime variables (including PATH) are caller supplied.
+	// It does not change executable lookup: use an absolute Binary for isolation.
+	ReplaceEnvironment    bool
 	CaptureBytes          int
 	LogBytes              int
 	RequireCompleteOutput bool
@@ -219,7 +226,7 @@ func start(ctx context.Context, invocation invocationConfig, options RunOptions,
 	// Copy caller-owned arguments and environment before execution can outlive this call.
 	invocation.Args = append([]string(nil), invocation.Args...)
 	invocation.Environment = cloneStringMap(invocation.Environment)
-	if err := validateEnvironment(invocation.Environment); err != nil {
+	if err := ValidateEnvironment(invocation.Environment, invocation.ReplaceEnvironment); err != nil {
 		return nil, err
 	}
 	started := time.Now()
@@ -245,7 +252,7 @@ func start(ctx context.Context, invocation invocationConfig, options RunOptions,
 		command.Stdin = invocation.stdin
 	}
 	command.Dir = invocation.Directory
-	command.Env = mergeEnvironment(os.Environ(), invocation.Environment)
+	command.Env = invocationEnvironment(os.Environ(), invocation.Invocation)
 	logs.pipes, err = newCommandOutput(command)
 	if err != nil {
 		state.finish(StateFailed, -1)

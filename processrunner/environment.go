@@ -46,6 +46,36 @@ func validateEnvironment(environment map[string]string) error {
 	return nil
 }
 
+// ValidateEnvironment validates a child's environment policy before execution.
+// A Windows replacement must explicitly supply a nonempty SYSTEMROOT (case
+// insensitive), otherwise os/exec would silently copy it from the parent.
+// Case aliases are rejected in Windows replacements to avoid ambiguous values.
+// An inherited environment retains the existing override behavior.
+func ValidateEnvironment(environment map[string]string, replace bool) error {
+	if err := validateEnvironment(environment); err != nil {
+		return err
+	}
+	if !replace || runtime.GOOS != "windows" {
+		return nil
+	}
+	seen := make(map[string]bool, len(environment))
+	root := false
+	for name, value := range environment {
+		key := strings.ToUpper(name)
+		if seen[key] {
+			return fmt.Errorf("duplicate replacement environment variable %q", key)
+		}
+		seen[key] = true
+		if key == "SYSTEMROOT" {
+			root = value != ""
+		}
+	}
+	if !root {
+		return fmt.Errorf("replacement environment requires an explicit nonempty SYSTEMROOT on Windows")
+	}
+	return nil
+}
+
 func environmentEntries(environment map[string]string) []string {
 	names := sortedEnvironmentNames(environment)
 	entries := make([]string, 0, len(names))
@@ -53,6 +83,15 @@ func environmentEntries(environment map[string]string) []string {
 		entries = append(entries, name+"="+environment[name])
 	}
 	return entries
+}
+
+// Return a non-nil slice even for an empty replacement: exec.Cmd treats nil as
+// inheritance. Guardians use this same policy after decoding the invocation.
+func invocationEnvironment(inherited []string, invocation Invocation) []string {
+	if invocation.ReplaceEnvironment {
+		return environmentEntries(invocation.Environment)
+	}
+	return mergeEnvironment(inherited, invocation.Environment)
 }
 
 func sortedEnvironmentNames(environment map[string]string) []string {

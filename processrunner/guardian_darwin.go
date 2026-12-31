@@ -93,7 +93,7 @@ func darwinGuardianEnvironment(inv Invocation) []string {
 			filtered = append(filtered, entry)
 		}
 	}
-	return mergeEnvironment(filtered, inv.Environment)
+	return invocationEnvironment(filtered, inv)
 }
 
 func writeDarwinGuardianStatus(file *os.File, status darwinGuardianStatus) {

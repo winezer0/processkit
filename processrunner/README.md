@@ -1,5 +1,15 @@
 # processrunner
 
+`Invocation.Environment` 默认覆盖并继承父进程环境。设置
+`ReplaceEnvironment: true` 后，该 map 就是子进程的完整环境，省略普通变量与设置
+为空值保持区别。Unix 上 nil／空 map 表示空环境；Windows 必须显式提供非空
+`SYSTEMROOT`（名称大小写不敏感），缺失／空值或大小写重复键会在启动前报错，
+避免 Go 自动从宿主补入该变量。Linux／macOS 守护进程遵循相同替换策略。
+调用方须显式提供 PATH 等运行需要的变量，并使用绝对 `Binary` 避免启动前的
+宿主 PATH 查找。`ValidateEnvironment(map, replace)` 可复用启动前的环境校验。
+此选项不改变取消、输出和进程树清理契约，也不要求管理员／root 权限。
+processkit 不自动装配环境；系统目录、工具和可写目录由调用方选择。
+
 `processrunner` 以参数数组直接启动外部程序，不经 shell，并管理输出捕获、运行状态、取消和进程树清理。默认单次输出上限为 1 MiB，私有日志上限为 8 MiB。
 
 ## 同步执行
@@ -21,7 +31,7 @@ fmt.Printf("%s: %s", result.State, result.Output)
 
 `Invocation` 还支持受控的标准输出/错误写入器、日志上限、要求完整输出、资源限制及 Windows 隐藏控制台选项。`ErrOutputLimit` 表示捕获结果超过上限，调用方不应把截断内容当成完整响应。
 
-`Invocation` 字段说明：`Name` 用于诊断；`Binary` 是程序路径；`Args` 是独立 argv；`Directory` 是工作目录；`Environment` 是覆盖变量 map（与父进程环境合并）；`CaptureBytes` 控制合并后的内存捕获上限（默认 1 MiB）；`LogBytes` 控制每条输出流的日志保留上限（默认 8 MiB）；非正值使用默认值。`RequireCompleteOutput` 在捕获内容被截断时返回 `ErrOutputLimit`。可传入 `Stdout`、`Stderr` 写入器旁路收到原始未脱敏数据；调用方需保证并发写入安全，并保持写入器可用直至 `Done` 关闭。
+`Invocation` 字段说明：`Name` 用于诊断；`Binary` 是程序路径；`Args` 是独立 argv；`Directory` 是工作目录；`Environment` 默认是与父进程环境合并的覆盖变量 map，`ReplaceEnvironment` 开启时改为完整环境；`CaptureBytes` 控制合并后的内存捕获上限（默认 1 MiB）；`LogBytes` 控制每条输出流的日志保留上限（默认 8 MiB）；非正值使用默认值。`RequireCompleteOutput` 在捕获内容被截断时返回 `ErrOutputLimit`。可传入 `Stdout`、`Stderr` 写入器旁路收到原始未脱敏数据；调用方需保证并发写入安全，并保持写入器可用直至 `Done` 关闭。
 
 结果中的 `Snapshot` 含 PID、状态、停止原因、退出码、起止时间、输出/活动时间、输出字节数及截断标记。状态包括 `starting`、`running`、`success`、`failed`、`canceled` 和 `timed_out`；停止原因包括正常退出、空闲、截止时间和取消。
 

@@ -37,7 +37,7 @@ func guardianEnvironment(invocation Invocation) []string {
 			inherited = append(inherited, entry)
 		}
 	}
-	return mergeEnvironment(inherited, invocation.Environment)
+	return invocationEnvironment(inherited, invocation)
 }
 
 type guardianPipes struct {
