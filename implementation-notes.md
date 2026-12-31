@@ -82,3 +82,8 @@
 
 - Selected `v0.2.4` as the next available version in the existing `0.2` series for removal of SOCKS5H support. Callers must stop referencing `SchemeSOCKS5H` and update to the supported proxy schemes; no automatic conversion is provided.
 - Windows/amd64 verification passes: `go test ./...` (332 tests across 6 packages), `go vet ./...`, and `go build ./...`. Downstream consumer version updates and verification follow in the coordinated rollout.
+
+## 2026-12-31 v0.3.0 explicit environment replacement
+
+- User approved merging the sca candidate and publishing v0.3.0 before scago adopts the downloaded module. Invocation.ReplaceEnvironment is opt-in; default inheritance is unchanged. Windows replacement requires an explicit nonempty SYSTEMROOT. Unix guardians use the same replacement contract.
+- Targeted processrunner tests passed on Windows and Linux (WSL), with PROCESSKIT_LIFECYCLE_FIXTURE explicitly naming the existing shared fixture. Windows vet passed. The initial Windows run failed because the default worktree-relative fixture path did not exist; rerunning with the explicit fixture passed without changing tests or timeouts. No new full-suite or race run was requested.
